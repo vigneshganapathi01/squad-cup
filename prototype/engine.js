@@ -217,31 +217,38 @@
   }
 
   // Registration checks. existing = all players already registered (other teams).
+  // Players 1–4 plus an optional substitute. Player 1 (captain) must give an email; for the others it is optional.
   function validateTeam(team, existingPlayers, existingTeamNames) {
     const errors = [];
     if (!team.name || !team.name.trim()) errors.push('Team name is required');
     else if (existingTeamNames.some(n => n.toLowerCase() === team.name.trim().toLowerCase())) errors.push('Team name already taken');
     const uids = new Set(), mobiles = new Set(), igns = new Set();
     const ign = x => (x || '').trim().toLowerCase();
-    (team.players || []).forEach((p, i) => {
-      const n = 'Player ' + (i + 1);
+    const check = (p, n, emailRequired) => {
       if (!p.name || !p.name.trim()) errors.push(n + ': In Game Name is required');
       else if (p.name.trim().length > 20) errors.push(n + ': In Game Name is too long (max 20 characters)');
       else if (igns.has(ign(p.name))) errors.push(n + ': same In Game Name used twice in this team');
       else if (existingPlayers.some(e => ign(e.name) === ign(p.name))) errors.push(n + ': In Game Name ' + p.name.trim() + ' is already in another team');
       igns.add(ign(p.name));
       if (!/^[6-9]\d{9}$/.test(p.mobile || '')) errors.push(n + ': mobile must be 10 digits starting 6–9');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '')) errors.push(n + ': email is not valid');
+      if (emailRequired ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email || '') : p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) errors.push(n + ': email is not valid');
       if (!/^\d{8,12}$/.test(p.uid || '')) errors.push(n + ': Free Fire UID must be 8–12 digits');
       if (uids.has(p.uid)) errors.push(n + ': same UID used twice in this team');
       if (mobiles.has(p.mobile)) errors.push(n + ': same mobile used twice in this team');
       uids.add(p.uid); mobiles.add(p.mobile);
       if (existingPlayers.some(e => e.uid === p.uid)) errors.push(n + ': UID ' + p.uid + ' is already in another team');
       else if (existingPlayers.some(e => e.mobile === p.mobile)) errors.push(n + ': mobile ' + p.mobile + ' is already in another team');
-    });
+    };
+    (team.players || []).forEach((p, i) => check(p, 'Player ' + (i + 1), i === 0));
     if ((team.players || []).length !== 4) errors.push('4 players are required');
+    const subs = team.subs || [];
+    if (subs.length > MAX_SUBS) errors.push('At most ' + MAX_SUBS + ' substitute' + (MAX_SUBS > 1 ? 's' : ''));
+    subs.forEach((p, i) => check(p, 'Substitute' + (subs.length > 1 ? ' ' + (i + 1) : ''), false));
     return errors;
   }
+  // A substitute is optional: a row with nothing typed in it is not a substitute.
+  const MAX_SUBS = 1;
+  const isBlankPlayer = p => !p || !['name', 'mobile', 'email', 'uid'].some(k => (p[k] || '').trim());
 
   // ---- Screenshot (OCR) results ----
   // blocks: [{ rank, teamId, shortOk, players: [{ uid, name, kills, sub, exact, ok }] }]
@@ -595,7 +602,7 @@
   }
 
   const api = { GROUP_SIZE, FINAL_TEAMS, MERGE_MAX, STAGE1_TOP, LATER_TOP, PLACEMENT_POINTS, POINTS_PER_KILL, MATCHES, FINAL_MATCHES,
-    distribute, planStages, slotsOk, checkPlan, qualifyRule, planPath, checkPath, suggestPath, spreadPath, defaultWcStage, defaultStageName, cleanStageName, matchPoints, standings, snakeAllocate, sequentialAllocate, shuffle, validateTeam, validateOcrResult, playerStandings, foldName, plainName, teamTag, matchName, matchReadings, editRatio, teamMatch, assignTeams, nameMatches, sameNames,
+    distribute, planStages, slotsOk, checkPlan, qualifyRule, planPath, checkPath, suggestPath, spreadPath, defaultWcStage, defaultStageName, cleanStageName, matchPoints, standings, snakeAllocate, sequentialAllocate, shuffle, validateTeam, MAX_SUBS, isBlankPlayer, validateOcrResult, playerStandings, foldName, plainName, teamTag, matchName, matchReadings, editRatio, teamMatch, assignTeams, nameMatches, sameNames,
     TEMPLATES, CS_ROUNDS, templateCounts, unitShape, tplPlan, checkTemplate, pairLobbies, tierAllocate, pairsAllocate, qualifyFromUnits, csGame, csTie, csRows };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(this);

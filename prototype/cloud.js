@@ -5,7 +5,7 @@ const Cloud = (() => {
   const cfg = window.SQUAD_CONFIG || {};
   const on = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase);
   const sb = on ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
-  let role = null, snap = emptySnap(), queue = Promise.resolve(), reloadTimer = null, busy = 0;
+  let role = null, snap = emptySnap(), queue = Promise.resolve(), reloadTimer = null, busy = 0, hasSubs = false;   // hasSubs: the database has team-accounts.sql
 
   function emptySnap() { return { settings: '', teams: {}, stages: {}, matches: {}, rooms: {}, checkins: new Set(), complaints: {}, notes: {}, links: {}, invites: {} }; }
   const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
@@ -21,11 +21,13 @@ const Cloud = (() => {
   const teamRow = t => {
     const r = { id: t.id, name: t.name, logo: t.logo || null, entry: t.entry, slot_no: t.slotNo || null, status: t.status, reason: t.reason || null,
       source: t.source || null, players: t.players, captain_mobile: t.captainMobile, created_at: t.createdAt };
+    if (hasSubs) r.subs = t.subs || [];
     if (t.code) r.code = t.code;
     return r;
   };
   const teamFrom = r => ({ id: r.id, code: r.code, name: r.name, logo: r.logo, entry: r.entry, slotNo: r.slot_no, status: r.status, reason: r.reason,
-    source: r.source, players: r.players || [], captainMobile: r.captain_mobile, createdAt: r.created_at });
+    source: r.source, players: r.players || [], captainMobile: r.captain_mobile, createdAt: r.created_at, waOptIn: !!r.wa_opt_in, subs: r.subs || [] });
+  const subReqFrom = r => ({ id: r.id, teamId: r.team_id, out: r.out_slot, player: r.player, reason: r.reason || '', status: r.status, answer: r.answer || '', at: r.at, decidedAt: r.decided_at });
   const noteFrom = n => ({ id: n.id, key: n.key, teamId: n.team_id, type: n.type, text: n.text, status: n.status, at: n.at, sentAt: n.sent_at });
   const noteRow = n => ({ id: n.id, key: n.key, team_id: n.teamId, type: n.type, text: n.text, status: n.status, at: n.at, sent_at: n.sentAt || null });
   const inviteRow = i => ({ token: i.token, note: i.note || null, email: i.email || null, status: i.status, team_id: i.teamId || null, created_at: i.createdAt, used_at: i.usedAt || null, emailed_at: i.emailedAt || null });
@@ -64,15 +66,17 @@ const Cloud = (() => {
   // ---------- load ----------
   async function loadAll() {
     const staff = !!role;
-    const [set, stages, matches, teams, rooms, checks, complaints, logs, notes, links, invites] = await Promise.all([
+    const [set, stages, matches, teams, rooms, checks, complaints, logs, notes, links, invites, subReqs] = await Promise.all([
       sb.from('settings').select('data').eq('id', 1).single().then(must),
       selectAll('stages'), selectAll('matches'), selectAll(staff ? 'teams' : 'public_teams', staff ? 'created_at' : 'id'),
       staff ? selectAll('match_rooms', 'match_id') : [], staff ? selectAll('checkins', 'at') : [],
       staff ? sb.from('complaints').select('*').order('at', { ascending: false }).then(must) : [],
       staff ? sb.from('audit_log').select('*').order('id', { ascending: false }).limit(300).then(must) : [],
       staff ? selectAll('notifications', 'at') : [], staff ? selectAll('group_links', 'key') : [],
-      role === 'admin' ? selectAll('wc_invites', 'created_at') : []
+      role === 'admin' ? selectAll('wc_invites', 'created_at') : [],
+      staff ? sb.from('sub_requests').select('*').order('at', { ascending: false }).then(({ data }) => data || []) : []
     ]);
+    if (staff && teams.length) hasSubs = 'subs' in teams[0];
     const md = Object.fromEntries(matches.map(m => [m.id, m]));
     const rm = Object.fromEntries(rooms.map(r => [r.match_id, r]));
     const ck = {}; checks.forEach(c => (ck[c.match_id] = ck[c.match_id] || []).push(c.team_id));
@@ -82,7 +86,7 @@ const Cloud = (() => {
         return { ...m, status: d.status || 'scheduled', results: d.results || null, resultStatus: d.result_status || 'none', screenshots: d.screenshots || [],
           roomId: rm[m.id]?.room_id || '', roomPass: rm[m.id]?.room_pass || '', checkins: ck[m.id] || [] };
       })); return st; }),
-      complaints: complaints.map(complaintFrom),
+      complaints: complaints.map(complaintFrom), subRequests: subReqs.map(subReqFrom),
       log: logs.map(l => ({ at: l.at, who: l.who, action: l.action, what: l.what })),
       wcInvites: invites.map(inviteFrom), notifications: notes.map(noteFrom).reverse(), groupLinks: Object.fromEntries(links.map(l => [l.key, { link: l.link, invites: l.invites || {} }])) };
     snap = makeSnap();
@@ -142,7 +146,14 @@ const Cloud = (() => {
 
   // ---------- public actions ----------
   async function rpc(name, args) { const { data, error } = await sb.rpc(name, args); if (error) throw new Error(error.message); return data; }
-  async function register(team) { return rpc('register_team', { p: team }); }
+  // Features from supabase/team-accounts.sql: a clear message if the database has not been updated yet.
+  const rpcNew = (name, args) => rpc(name, args).catch(err => { throw missingFn(err) ? new Error('This needs the latest database update (supabase/team-accounts.sql).') : err; });
+  // Registration with the WhatsApp opt-in (supabase/whatsapp.sql). Until that file is run, fall back to the old function.
+  const missingFn = err => /could not find the function|does not exist|PGRST202/i.test(err.message || '');
+  async function register(team) {
+    try { return await rpc('register_team_wa', { p: team }); }
+    catch (err) { if (missingFn(err)) return rpc('register_team', { p: team }); throw err; }
+  }
   async function refreshTeam() {
     const res = session.teamToken ? await rpc('team_dashboard', { p_token: session.teamToken }) : null;
     if (!res) { session.teamCode = null; session.teamToken = null; save(); return false; }
@@ -155,6 +166,8 @@ const Cloud = (() => {
       if (rooms[m.id]) { m.roomId = rooms[m.id].roomId; m.roomPass = rooms[m.id].roomPass; }
     })));
     S.complaints = res.complaints.map(complaintFrom);
+    S.subRequests = (res.subRequests || []).map(subReqFrom);
+    session.mustChange = !!res.mustChange;
     S.notifications = res.notifications.map(noteFrom);
     S.groupLinks = Object.fromEntries(res.links.map(l => [l.key, { link: l.link, invites: {} }]));
     return true;
@@ -163,11 +176,16 @@ const Cloud = (() => {
   async function teamLogin(email, password) {
     const r = await rpc('team_login', { p_email: email.trim(), p_password: password });
     if (r.error) throw new Error(r.error);
-    session.teamToken = r.token; session.teamCode = r.code; delete session.teamMobile;
+    session.teamToken = r.token; session.teamCode = r.code; session.mustChange = !!r.mustChange; delete session.teamMobile;
     const ok = await refreshTeam(); save(); return ok;
   }
   async function teamLogout() { if (session.teamToken) await rpc('team_logout', { p_token: session.teamToken }).catch(() => {}); session.teamToken = null; session.teamCode = null; save(); }
   const resetPassword = email => rpc('team_reset_password', { p_email: email.trim() });
+  // The team sets its own password; the old sessions end, so keep the fresh token.
+  const changePassword = pw => rpcNew('team_change_password', { p_token: session.teamToken, p_new: pw }).then(r => { session.teamToken = r.token; session.mustChange = false; save(); return refreshTeam(); });
+  const updateSquad = squad => rpcNew('team_update_squad', { p_token: session.teamToken, p: squad }).then(refreshTeam);
+  const requestSub = (out, player, reason) => rpcNew('team_request_sub', { p_token: session.teamToken, p_out: out, p_player: player, p_reason: reason }).then(refreshTeam);
+  const decideSub = async (id, approve, answer) => { await queue; await rpcNew('admin_decide_sub', { p_id: id, p_approve: approve, p_answer: answer }); await loadAll(); };
   const sendLogins = ids => rpc('admin_send_logins', { p_team_ids: ids }).then(async n => { const st = await sb.rpc('admin_login_status'); S.loginSent = Object.fromEntries((st.data || []).map(r => [r.team_id, r.sent_at])); await teamPasswords().catch(() => {}); return n; });
   const emailLog = () => rpc('admin_email_log', {});
   // Admin only: current team passwords (kept here, never in the saved tournament data).
@@ -177,7 +195,12 @@ const Cloud = (() => {
     .then(async res => { await teamPasswords(); const st = await sb.rpc('admin_login_status'); S.loginSent = Object.fromEntries((st.data || []).map(r => [r.team_id, r.sent_at])); return res; });
   // Wild Card invites: check a link, register through it, and email it (admin) through Brevo.
   const wcInviteInfo = token => rpc('wc_invite_info', { p_token: token });
-  const registerWildcard = (token, team) => rpc('register_wildcard', { p_token: token, p: team });
+  const registerWildcard = (token, team) => rpc('register_wildcard_wa', { p_token: token, p: team })
+    .catch(err => { if (missingFn(err)) return rpc('register_wildcard', { p_token: token, p: team }); throw err; });
+  // Automatic WhatsApp (Meta Cloud API, sent by the database). Admin only.
+  const waStatus = () => rpc('admin_wa_status', {});
+  const waSend = async ids => { await queue; return rpc('admin_wa_send', { p_ids: ids }); };
+  const waLog = () => rpc('admin_wa_log', {});
   const sendWcInvite = async (token, email) => { await queue; return rpc('admin_send_wc_invite', { p_token: token, p_email: email }); };
   const checkin = matchId => rpc('team_checkin', { p_token: session.teamToken, p_match: matchId }).then(refreshTeam);
   const complain = (matchId, label, reason, shot, shotData) => rpc('raise_complaint', { p_token: session.teamToken, p_match: matchId, p_label: label, p_reason: reason, p_shot: shot, p_shot_data: shotData || '' });
@@ -222,5 +245,5 @@ const Cloud = (() => {
   }
   async function removeAd(url) { const path = String(url).split('/storage/v1/object/public/ads/')[1]; if (path) await sb.storage.from('ads').remove([decodeURIComponent(path)]); }
   const accessToken = async () => on ? (await sb.auth.getSession()).data.session?.access_token || null : null;
-  return { on, accessToken, uploadAd, removeAd, init, sync, loadAll, register, teamLogin, teamLogout, resetPassword, sendLogins, emailLog, teamPasswords, setPassword, get passwords() { return passwords; }, wcInviteInfo, registerWildcard, sendWcInvite, refreshTeam, checkin, complain, reset, signIn, signOut, get role() { return role; } };
+  return { on, accessToken, uploadAd, removeAd, init, sync, loadAll, register, teamLogin, teamLogout, resetPassword, sendLogins, emailLog, waStatus, waSend, waLog, changePassword, updateSquad, requestSub, decideSub, teamPasswords, setPassword, get passwords() { return passwords; }, wcInviteInfo, registerWildcard, sendWcInvite, refreshTeam, checkin, complain, reset, signIn, signOut, get role() { return role; } };
 })();

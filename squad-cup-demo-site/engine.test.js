@@ -76,6 +76,18 @@ const ok = { name: 'Team Thunder', players: [1, 2, 3, 4].map(i => ({ name: 'P' +
 assert.deepStrictEqual(E.validateTeam(ok, [], []), []);
 assert.ok(E.validateTeam(ok, [{ uid: '512345671', mobile: '9000000000' }], []).some(e => e.includes('already in another team')));
 assert.ok(E.validateTeam(ok, [], ['team thunder']).includes('Team name already taken'));
+// Players 2-4 may leave the email empty; the captain may not. A wrong email is still refused.
+{ const t = JSON.parse(JSON.stringify(ok)); t.players[1].email = ''; t.players[3].email = '';
+  assert.deepStrictEqual(E.validateTeam(t, [], []), []);
+  t.players[0].email = ''; assert.ok(E.validateTeam(t, [], []).includes('Player 1: email is not valid'));
+  t.players[0].email = 'cap@x.com'; t.players[2].email = 'bad'; assert.ok(E.validateTeam(t, [], []).includes('Player 3: email is not valid')); }
+// One optional substitute, checked like a player (no duplicates inside the team or with other teams).
+{ const t = JSON.parse(JSON.stringify(ok)); t.subs = [{ name: 'SubOne', mobile: '9811111111', email: '', uid: '700000001' }];
+  assert.deepStrictEqual(E.validateTeam(t, [], []), []);
+  t.subs[0].uid = t.players[2].uid; assert.ok(E.validateTeam(t, [], []).includes('Substitute: same UID used twice in this team'));
+  t.subs[0].uid = '700000001'; assert.ok(E.validateTeam(t, [{ uid: '1', mobile: '9811111111', name: 'x' }], []).some(e => e.startsWith('Substitute: mobile')));
+  t.subs.push({ name: 'SubTwo', mobile: '9822222222', email: '', uid: '700000002' }); assert.ok(E.validateTeam(t, [], []).includes('At most 1 substitute'));
+  assert.ok(E.isBlankPlayer({ name: ' ', mobile: '', email: '', uid: '' })); assert.ok(!E.isBlankPlayer({ name: 'A' })); }
 
 const g = E.snakeAllocate([...Array(48).keys()], E.distribute(48));
 assert.deepStrictEqual(g.map(x => x.length), [12, 12, 12, 12]);

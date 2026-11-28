@@ -2005,7 +2005,7 @@ html.hero-cd .card.promo{margin-top:0}
 .tpl-ed .tpl-wc { text-align: center; }
 .tpl-ed .tpl-wc.on { color: var(--accent); font-weight: 700; opacity: 1; border-color: var(--accent); }
 /* ads: banner on the landing page (one slide at a time) and the Admin → Ads page */
-.ads { position: relative; margin: 14px 0 4px; border-radius: 14px; overflow: hidden; background: #05060c; border: 1px solid var(--line); aspect-ratio: 8 / 3; min-height: 160px; }
+.ads { position: relative; margin: 14px 0 4px; border-radius: 14px; overflow: hidden; background: #05060c; border: 1px solid var(--line); aspect-ratio: 3 / 1; min-height: 140px; max-height: 300px; }   /* a little smaller than before (was 8:3) */
 .ads .ov-ad-tag { z-index: 2; }
 .ads.in-ov { margin: 0; }
 .ad-slide { position: absolute; inset: 0; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
@@ -2016,7 +2016,7 @@ html.hero-cd .card.promo{margin-top:0}
 .ad-dots { position: absolute; left: 14px; top: 16px; z-index: 2; display: flex; gap: 6px; }
 .ad-dots button { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .45); cursor: pointer; }
 .ad-dots button.on { background: var(--accent); }
-@media (max-width: 700px) { .ads { aspect-ratio: 16 / 7; } .ad-cap { flex-direction: column; align-items: flex-start; padding: 10px 12px; } .ad-cap p { font-size: 13px; } }
+@media (max-width: 700px) { .ads { aspect-ratio: 2 / 1; max-width: 100%; } .ad-cap { flex-direction: column; align-items: flex-start; padding: 10px 12px; } .ad-cap p { font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { .ad-slide { transition: none; } }
 .ad-row { display: grid; grid-template-columns: 140px 1fr; gap: 10px 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
 .ad-row.off .ad-thumb { opacity: .45; }
@@ -2031,3 +2031,239 @@ html.hero-cd .card.promo{margin-top:0}
 .ask-pop p { margin: 0 0 12px; line-height: 1.5; color: var(--ink); }
 .ask-pop textarea { width: 100%; margin-bottom: 12px; }
 .ask-pop .row { justify-content: flex-end; gap: 8px; }
+
+/* Register form: the optional substitute block */
+.player-sub { border-style: dashed; opacity: .95; }
+
+/* ===== Motion (Dec 2026): one animation style for the whole site, adapted from the "Justice Arena · Tags & Nameplates"
+   reference. Same ideas (eased fills and slides, a springy pop, light sweeps, sparks only while hovered), in this site's
+   violet accent and angled shapes. Everything stops for "reduce motion" (end of this block). ===== */
+:root{--ease-out:cubic-bezier(.2,.8,.2,1);--ease-pop:cubic-bezier(.3,1.6,.5,1)}
+@keyframes mo-pop{40%{transform:scale(1.22) rotate(-8deg)}}
+@keyframes mo-bob{0%,100%{transform:translate(0,-50%)}50%{transform:translate(-3px,-50%)}}
+@keyframes mo-shine{0%,72%{transform:translateX(-120%) skewX(-20deg)}100%{transform:translateX(320%) skewX(-20deg)}}
+@keyframes mo-sweep{from{transform:translateX(-120%) skewX(-20deg)}to{transform:translateX(320%) skewX(-20deg)}}
+@keyframes mo-sparks{from{background-position:0 90px,24px 120px,10px 70px}to{background-position:-14px 0,38px 0,0 0}}
+
+/* 1. Admin menu: a colour fill wipes in from the left; the angled stripe mark of the open page slides in and bobs */
+.side a{position:relative;overflow:hidden;isolation:isolate;transition:color .3s var(--ease-out)}
+.side a::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(var(--acc-rgb),.22),rgba(var(--acc-rgb),.1) 70%,rgba(var(--acc-rgb),.04));
+  transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease-out)}
+.side a:hover::before{transform:scaleX(1)}
+.side a.on::before{display:none}
+.side a:not(.on)::after{content:"";position:absolute;right:-24px;top:50%;width:16px;height:12px;opacity:0;pointer-events:none;transform:translateY(-50%);
+  background:linear-gradient(115deg,transparent 0 30%,rgba(var(--acc-rgb),.95) 30% 46%,transparent 46% 58%,rgba(var(--acc-rgb),.5) 58% 74%,transparent 74%);
+  transition:right .5s var(--ease-out),opacity .3s}
+.side a:not(.on):hover::after{right:14px;opacity:1;animation:mo-bob 1.6s ease-in-out infinite}
+.side a:not(.on):has(em):hover::after{opacity:0}
+@media(max-width:900px){.side a:not(.on)::after{display:none}}   /* one-row menu on phones/tablets: no stripe mark, like the open page */
+.side a svg{transition:transform .35s var(--ease-out)}
+.side a:not(.on):hover svg{transform:translateX(2px)}
+
+/* 2. Left icon bar: the icon pops with a spring and glows */
+.rail a svg{transition:filter .3s var(--ease-out)}
+.rail a:hover svg{animation:mo-pop .55s var(--ease-pop);filter:drop-shadow(0 0 8px rgba(var(--acc-rgb),.5))}
+/* 2b. Left icon bar on tablet/desktop: a violet fill wipes in, an accent edge grows on the left (and stays on the open
+   page), and the name label slides out like a nameplate with one light sweep. Phones keep their bottom menu as it is. */
+.rail a[data-r="overview"],.rail a[data-r="staff"]{--rc:#b98cff;--rsw:linear-gradient(90deg,#1a1030,#7b3cff)}
+.rail a[data-r="register"]{--rc:#4dff6a;--rsw:linear-gradient(90deg,#07140a,#1fbd1f)}
+.rail a[data-r="groups"]{--rc:#5cc8ff;--rsw:linear-gradient(90deg,#06101b,#1f8fff)}
+.rail a[data-r="schedule"]{--rc:#ff8a1f;--rsw:linear-gradient(90deg,#3a1208,#ff6a1f)}
+.rail a[data-r="leaderboard"]{--rc:#ffcf4a;--rsw:linear-gradient(90deg,#2a1f08,#ffb81c)}
+.rail a[data-r="bracket"]{--rc:#cfe8ff;--rsw:linear-gradient(90deg,#1c2530,#6fa8d8)}
+.rail a[data-r="info"]{--rc:#ff4fd8;--rsw:linear-gradient(90deg,#2a0b33,#c42aa6)}
+.rail a[data-r="my-team"]{--rc:#ff4d5a;--rsw:linear-gradient(90deg,#3a0a10,#e0303e)}
+@keyframes mo-nudge{0%,100%{translate:0 0}50%{translate:4px 0}}   /* 'translate', so the !important transform resets don't block it */
+@media(min-width:701px){
+  .rail a{isolation:isolate}
+  .rail a:hover{color:#fff!important}
+  .rail a:hover svg{filter:drop-shadow(0 0 8px var(--rc,rgba(var(--acc-rgb),.6)))}
+  .rail a.on{color:var(--rc,var(--accent))!important}
+  .rail a.on svg{filter:drop-shadow(0 0 8px var(--rc,rgba(var(--acc-rgb),.55)))}
+  .rail a::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;
+    background:var(--rsw,linear-gradient(90deg,rgba(var(--acc-rgb),.3),rgba(var(--acc-rgb),.08)));opacity:.9;transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease-out)}
+  .rail a:hover::before{transform:scaleX(1)}
+  .rail a::after{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;pointer-events:none;
+    background:var(--rc,var(--accent));box-shadow:0 0 10px var(--rc,rgba(var(--acc-rgb),.7));transform:scaleY(0);transition:transform .4s var(--ease-out)}
+  .rail a:hover::after{transform:scaleY(.6)}
+  .rail a.on::after{transform:scaleY(1)}
+  .rail-lbl{overflow:hidden;display:flex!important;align-items:center;gap:10px;transform:translate(-14px,-50%);transition:opacity .3s var(--ease-out),transform .45s var(--ease-out)}
+  /* the name plate takes the item's colour sweep, with an arrow that nudges (like the reference menu) */
+  .rail a:hover .rail-lbl{background:var(--rsw,rgba(32,35,52,.95))!important;border-left-color:var(--rc,var(--accent))!important;color:#fff!important}
+  .rail-lbl::before{display:block!important;content:""!important;order:2;position:static!important;width:14px!important;height:14px!important;flex:none;border:0!important;transform:none!important;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E") center/contain no-repeat!important}
+  .rail a:hover .rail-lbl::before{animation:mo-nudge 1s ease-in-out infinite}
+  .rail a:hover .rail-lbl,.rail a:focus-visible .rail-lbl{transform:translate(0,-50%)}
+  .rail-lbl::after{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;transform:translateX(-120%) skewX(-20deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.3),transparent)}
+  .rail a:hover .rail-lbl::after{animation:mo-sweep .8s .12s var(--ease-out)}
+}
+
+/* 3. Section tabs: the underline grows from the left instead of jumping */
+.ptabs a{position:relative;transition:color .3s var(--ease-out)}
+.ptabs a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease-out)}
+.ptabs a:hover::after{transform:scaleX(.4)}
+.ptabs a.on::after{transform:scaleX(1)}
+.ptabs a.on{box-shadow:none!important}
+
+/* 4. Table rows (standings, teams, results): a soft wash and an accent edge, the team emblem pops */
+.tw tbody tr{transition:background-color .35s var(--ease-out)}
+.tw tbody tr:hover{background-color:rgba(var(--acc-rgb),.06)}
+.tw tbody tr > td:first-child{transition:box-shadow .35s var(--ease-out)}
+.tw tbody tr:hover > td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.tw tbody tr:hover .av,.groupcard li:hover .av{animation:mo-pop .55s var(--ease-pop)}
+
+/* 5. Cards: violet sparks drift up from the right side, only while the card is hovered (paused otherwise) */
+.kcard,.groupcard{position:relative;isolation:isolate}
+.kcard::after,.groupcard::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:0;
+  background-image:radial-gradient(circle,rgba(var(--acc-rgb),.95) 0 1.3px,transparent 2.2px),radial-gradient(circle,rgba(255,255,255,.55) 0 1px,transparent 1.8px),radial-gradient(circle,rgba(var(--acc-rgb),.6) 0 1px,transparent 1.8px);
+  background-size:52px 90px,76px 120px,38px 70px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 75%);mask-image:linear-gradient(90deg,transparent 30%,#000 75%);
+  transition:opacity .5s var(--ease-out);animation:mo-sparks 2.8s linear infinite;animation-play-state:paused}
+.kcard:hover::after,.groupcard:hover::after{opacity:1;animation-play-state:running}
+
+/* 5b. Match cards (not live: live cards already have their own sparks): the same violet sparks over the map side, on hover */
+.mcard:not(.is-live)::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:0;
+  background-image:radial-gradient(circle,rgba(var(--acc-rgb),.95) 0 1.3px,transparent 2.2px),radial-gradient(circle,rgba(255,255,255,.6) 0 1px,transparent 1.8px),radial-gradient(circle,rgba(var(--acc-rgb),.6) 0 1px,transparent 1.8px);
+  background-size:52px 90px,76px 120px,38px 70px;
+  -webkit-mask-image:linear-gradient(90deg,transparent 35%,#000 80%);mask-image:linear-gradient(90deg,transparent 35%,#000 80%);
+  transition:opacity .5s var(--ease-out);animation:mo-sparks 2.8s linear infinite;animation-play-state:paused}
+.mcard:not(.is-live):hover::after{opacity:1;animation-play-state:running}
+
+/* 5c. Leaderboard rows: sparks rise across the whole hovered row. The pattern is pinned to the screen (fixed) so it runs
+   on unbroken from cell to cell. The 1st-place gold row keeps its own look. */
+@keyframes mo-rowsparks{from{background-position:0 50px,31px 50px,17px 50px}to{background-position:-8px 0,37px 0,13px 0}}
+.card.lb tbody tr:not(:first-child):hover td{
+  background-image:radial-gradient(circle,rgba(var(--acc-rgb),.9) 0 1.2px,transparent 2px),radial-gradient(circle,rgba(255,255,255,.45) 0 1px,transparent 1.6px),radial-gradient(circle,rgba(var(--acc-rgb),.55) 0 1px,transparent 1.6px);
+  background-size:64px 50px,92px 50px,46px 50px;background-attachment:fixed;animation:mo-rowsparks 1.9s linear infinite}
+.card.lb tbody tr:not(:first-child):hover td.rk{animation:mo-rowsparks 1.9s linear infinite}
+
+/* 6. Badges (outside tables): a slow light sweep, staggered so they don't flash together */
+.badge:not(td .badge){position:relative;overflow:hidden}
+.badge:not(td .badge)::after{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:mo-shine 4.8s ease-in-out infinite}
+.badge:not(td .badge):nth-of-type(2n)::after{animation-delay:-1.6s}
+.badge:not(td .badge):nth-of-type(3n)::after{animation-delay:-3.2s}
+
+/* 7. Buttons: one light sweep on hover, a small press */
+.btn{position:relative;overflow:hidden;transition:filter .15s,background-color .3s var(--ease-out),transform .15s var(--ease-out)}
+.btn::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;pointer-events:none;transform:translateX(-120%) skewX(-20deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent)}
+.btn:not(:disabled):hover::after{animation:mo-sweep .7s var(--ease-out)}
+.btn:not(:disabled):active{transform:scale(.97)}
+.btn svg{transition:transform .35s var(--ease-out)}
+.btn:not(:disabled):hover svg{animation:mo-pop .55s var(--ease-pop)}
+
+/* Reduce motion: no movement at all, only the colour changes */
+@media (prefers-reduced-motion: reduce){
+  .rail a::before,.rail a::after,.rail-lbl,.side a::before,.side a::after,.ptabs a::after,.tw tbody tr,.tw tbody tr > td:first-child,.btn,.btn svg,.side a svg{transition:none!important}
+  .rail a:hover .rail-lbl::after,.rail a:hover .rail-lbl::before,.mcard::after,.card.lb tbody tr:hover td,.side a:hover::after,.rail a:hover svg,.tw tbody tr:hover .av,.groupcard li:hover .av,.kcard::after,.groupcard::after,.badge::after,.btn:hover::after,.btn:hover svg{animation:none!important}
+  .kcard:hover::after,.groupcard:hover::after,.mcard:not(.is-live):hover::after,.badge::after{opacity:0}
+  .card.lb tbody tr:hover td{background-image:none!important}
+  .btn:active{transform:none}
+}
+
+/* ===== Team themes on the leaderboards (Dec 2026). The theme comes from a word in the team name (app.js TEAM_FX):
+   fire, storm, frost, venom, shadow, royal, cyber, beast. A shining tag sits next to the name all the time; hovering the
+   row plays the theme's effect on its right side (embers, rain + lightning, snow, bubbles, smoke, gold sparkle,
+   neon grid, claw marks) and animates the emblem. Same idea as the "Justice Arena" reference rows, on this site's tables. ===== */
+.fxtag{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 6px 2px 5px;vertical-align:middle;
+  font:600 9.5px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fx-c);background:rgba(var(--fx-rgb),.12);border-left:2px solid var(--fx-c);white-space:nowrap}
+.fxtag b{font:inherit}
+.fxtag svg{width:11px;height:11px;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.fxtag::after{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);animation:mo-shine 4.2s ease-in-out infinite}
+tr:nth-child(2n) .fxtag::after{animation-delay:-1.4s} tr:nth-child(3n) .fxtag::after{animation-delay:-2.8s}
+tr.fx:hover .fxtag svg{animation:mo-pop .55s var(--ease-pop)}
+.card.lb tbody tr.fx{transition:background-color .3s var(--ease-out)}
+.card.lb tbody tr.fx:hover td{background-image:none!important;background-color:rgba(255,255,255,.025)}
+.card.lb tbody tr.fx:hover td.rk{animation:none}
+.card.lb tbody tr.fx:hover .av{text-shadow:none;filter:drop-shadow(0 0 6px var(--fx-c))}
+@keyframes fx-flick{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.08,1.16) rotate(3deg)}}
+@keyframes fx-flash{0%,82%,100%{filter:drop-shadow(0 0 4px var(--fx-c)) brightness(1)}84%,88%{filter:drop-shadow(0 0 12px #fff) brightness(1.8)}86%{filter:brightness(.6)}}
+@keyframes fx-bob{0%,100%{transform:translateY(-2px)}50%{transform:translateY(2px)}}
+@keyframes fx-glint{0%,100%{transform:rotate(-8deg) scale(1)}50%{transform:rotate(8deg) scale(1.12)}}
+@keyframes fx-blink{0%,44%,52%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
+@keyframes fx-spin{to{transform:rotate(360deg)}}
+@keyframes fx-shake{0%,70%,100%{transform:none}74%{transform:translateX(-2px) rotate(-6deg)}78%{transform:translateX(2px) rotate(6deg)}82%{transform:translateX(-1px)}}
+
+.fx-ember{--fx-c:#ff8a1f;--fx-rgb:255,138,31}
+@keyframes fx-ember-move{from{background-position:0 46px,0 61px,0 38px,0 53px,0 44px,0 58px,0 0,0 0}to{background-position:0 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0}}
+.card.lb tbody tr.fx-ember:hover{background-image:radial-gradient(circle at 58% 50%,#ffb347 0 1.4px,transparent 2.5px),radial-gradient(circle at 66% 50%,#ff7a1f 0 1.8px,transparent 2.9px),radial-gradient(circle at 74% 50%,#ffd27a 0 1.2px,transparent 2.3px),radial-gradient(circle at 81% 50%,#ff6a1f 0 1.6px,transparent 2.7px),radial-gradient(circle at 88% 50%,#ffc061 0 1.3px,transparent 2.4px),radial-gradient(circle at 94% 50%,#ff8a1f 0 1.7px,transparent 2.8px),radial-gradient(ellipse 45% 160% at 92% 140%,rgba(255,90,20,.7),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(58,18,8,.75));
+  background-size:100% 46px,100% 61px,100% 38px,100% 53px,100% 44px,100% 58px,100% 100%,100% 100%;background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-ember-move 1.5s linear infinite}
+.card.lb tbody tr.fx-ember:hover .av{animation:fx-flick .8s ease-in-out infinite}
+.fx-storm{--fx-c:#5cc8ff;--fx-rgb:92,200,255}
+@keyframes fx-storm-move{from{background-position:right 64px center,4px -50px,4px -37px,4px -58px,4px -43px,4px -52px,4px -40px,0 0,0 0}to{background-position:right 64px center,-4px 0,-4px 0,-4px 0,-4px 0,-4px 0,-4px 0,0 0,0 0}}
+@keyframes fx-storm-bolt{0%,83%,91%,100%{background-size:0 0,100% 50px,100% 37px,100% 58px,100% 43px,100% 52px,100% 40px,100% 100%,100% 100%;background-color:transparent}84%,90%{background-size:20px 46px,100% 50px,100% 37px,100% 58px,100% 43px,100% 52px,100% 40px,100% 100%,100% 100%}84%{background-color:rgba(140,210,255,.26)}86%{background-color:transparent}88%{background-color:rgba(140,210,255,.18)}}
+.card.lb tbody tr.fx-storm:hover{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 100'%3E%3Cpath d='M25 0 7 47h13L9 100 35 37H21L31 0z' fill='%23e8f7ff'/%3E%3C/svg%3E"),radial-gradient(ellipse 1px 8px at 57% 50%,rgba(170,225,255,.8) 40%,transparent 100%),radial-gradient(ellipse 1px 8px at 64% 50%,rgba(170,225,255,.6) 40%,transparent 100%),radial-gradient(ellipse 1px 8px at 71% 50%,rgba(200,235,255,.85) 40%,transparent 100%),radial-gradient(ellipse 1px 8px at 78% 50%,rgba(170,225,255,.7) 40%,transparent 100%),radial-gradient(ellipse 1px 8px at 85% 50%,rgba(200,235,255,.8) 40%,transparent 100%),radial-gradient(ellipse 1px 8px at 92% 50%,rgba(170,225,255,.6) 40%,transparent 100%),radial-gradient(ellipse 40% 140% at 88% 20%,rgba(92,200,255,.45),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(12,34,56,.8));
+  background-size:0 0,100% 50px,100% 37px,100% 58px,100% 43px,100% 52px,100% 40px,100% 100%,100% 100%;background-repeat:no-repeat,repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-storm-move .6s linear infinite,fx-storm-bolt 2.4s steps(1,end) infinite}
+.card.lb tbody tr.fx-storm:hover .av{animation:fx-flash 2.4s infinite}
+.fx-frost{--fx-c:#cfe8ff;--fx-rgb:207,232,255}
+@keyframes fx-frost-move{from{background-position:0 -52px,0 -41px,0 -60px,0 -47px,0 -55px,0 -43px,0 0,0 0}to{background-position:3px 0,3px 0,3px 0,3px 0,3px 0,3px 0,0 0,0 0}}
+.card.lb tbody tr.fx-frost:hover{background-image:radial-gradient(circle at 58% 50%,#ffffff 0 1.3px,transparent 2.4px),radial-gradient(circle at 65% 50%,#dff1ff 0 1px,transparent 2.1px),radial-gradient(circle at 72% 50%,#ffffff 0 1.6px,transparent 2.7px),radial-gradient(circle at 79% 50%,#cfe8ff 0 1.1px,transparent 2.2px),radial-gradient(circle at 86% 50%,#ffffff 0 1.4px,transparent 2.5px),radial-gradient(circle at 93% 50%,#e6f4ff 0 1px,transparent 2.1px),radial-gradient(ellipse 45% 150% at 85% 50%,rgba(200,230,255,.3),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(28,37,48,.8));
+  background-size:100% 52px,100% 41px,100% 60px,100% 47px,100% 55px,100% 43px,100% 100%,100% 100%;background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-frost-move 3.2s linear infinite}
+.card.lb tbody tr.fx-frost:hover .av{animation:fx-bob 2.4s ease-in-out infinite}
+.fx-venom{--fx-c:#4dff6a;--fx-rgb:77,255,106}
+@keyframes fx-venom-move{from{background-position:0 54px,0 40px,0 62px,0 47px,0 57px,0 0,0 0}to{background-position:0 0,0 0,0 0,0 0,0 0,0 0,0 0}}
+.card.lb tbody tr.fx-venom:hover{background-image:radial-gradient(circle at 60% 50%,transparent 0 1.1px,rgba(77,255,106,.9) 1.4px 2.0px,transparent 2.7px),radial-gradient(circle at 68% 50%,transparent 0 0.8px,rgba(77,255,106,.7) 1.0px 1.5px,transparent 2.2px),radial-gradient(circle at 76% 50%,transparent 0 1.3px,rgba(140,255,150,.85) 1.7px 2.4px,transparent 3.1px),radial-gradient(circle at 84% 50%,transparent 0 0.9px,rgba(77,255,106,.75) 1.1px 1.6px,transparent 2.3px),radial-gradient(circle at 91% 50%,transparent 0 1.1px,rgba(140,255,150,.8) 1.4px 2.0px,transparent 2.7px),radial-gradient(ellipse 45% 150% at 88% 60%,rgba(45,255,45,.32),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(15,44,19,.8));
+  background-size:100% 54px,100% 40px,100% 62px,100% 47px,100% 57px,100% 100%,100% 100%;background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-venom-move 2.2s linear infinite}
+.card.lb tbody tr.fx-venom:hover .av{animation:fx-glint 2s ease-in-out infinite}
+.fx-void{--fx-c:#b98cff;--fx-rgb:185,140,255}
+@keyframes fx-void-move{from{background-position:20px 0,17px 0,14px 0,16px 0,-40px 0,30px 0,0 0,0 0}to{background-position:-20px 0,-17px 0,-14px 0,-16px 0,30px 0,-30px 0,0 0,0 0}}
+.card.lb tbody tr.fx-void:hover{background-image:radial-gradient(circle at 62% 50%,rgba(185,140,255,.8) 0 1.2px,transparent 2.3px),radial-gradient(circle at 73% 50%,rgba(220,200,255,.7) 0 1px,transparent 2.1px),radial-gradient(circle at 84% 50%,rgba(185,140,255,.8) 0 1.3px,transparent 2.4px),radial-gradient(circle at 93% 50%,rgba(150,90,255,.9) 0 1.1px,transparent 2.2px),radial-gradient(ellipse 18% 90% at 50% 60%,rgba(150,90,255,.35),transparent 70%),radial-gradient(ellipse 14% 80% at 50% 30%,rgba(110,60,220,.3),transparent 70%),radial-gradient(ellipse 45% 150% at 88% 50%,rgba(150,90,255,.55),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(42,21,80,.8));
+  background-size:100% 50px,100% 50px,100% 50px,100% 50px,100% 100%,100% 100%,100% 100%,100% 100%;background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat,no-repeat,no-repeat;animation:fx-void-move 3.6s ease-in-out infinite alternate}
+.card.lb tbody tr.fx-void:hover .av{animation:fx-blink 3.2s infinite}
+.fx-royal{--fx-c:#ffcf4a;--fx-rgb:255,207,74}
+@keyframes fx-royal-move{from{background-position:-60% 0,0 48px,0 62px,0 41px,0 55px,0 45px,0 0,0 0}to{background-position:160% 0,0 0,0 0,0 0,0 0,0 0,0 0,0 0}}
+.card.lb tbody tr.fx-royal:hover{background-image:linear-gradient(105deg,transparent 30%,rgba(255,236,170,.32) 50%,transparent 70%),radial-gradient(circle at 60% 50%,#ffe08a 0 1.2px,transparent 2.3px),radial-gradient(circle at 69% 50%,#ffcf4a 0 1.6px,transparent 2.7px),radial-gradient(circle at 78% 50%,#fff1c2 0 1px,transparent 2.1px),radial-gradient(circle at 87% 50%,#ffcf4a 0 1.5px,transparent 2.6px),radial-gradient(circle at 94% 50%,#ffe08a 0 1.1px,transparent 2.2px),radial-gradient(ellipse 45% 150% at 88% 40%,rgba(255,207,74,.42),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(61,44,12,.78));
+  background-size:40% 100%,100% 48px,100% 62px,100% 41px,100% 55px,100% 45px,100% 100%,100% 100%;background-repeat:no-repeat,repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-royal-move 2.6s linear infinite}
+.card.lb tbody tr.fx-royal:hover .av{animation:fx-glint 2.4s ease-in-out infinite}
+.fx-grid{--fx-c:#ff4fd8;--fx-rgb:255,79,216}
+@keyframes fx-grid-move{from{background-position:right -22px top 0,right 0 top -22px,0 0,0 0}to{background-position:right 0 top 0,right 0 top 0,0 0,0 0}}
+.card.lb tbody tr.fx-grid:hover{background-image:repeating-linear-gradient(90deg,rgba(255,79,216,.35) 0 1px,transparent 1px 22px),repeating-linear-gradient(0deg,rgba(80,220,255,.3) 0 1px,transparent 1px 22px),radial-gradient(ellipse 45% 150% at 88% 50%,rgba(255,79,216,.35),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(42,11,51,.82));
+  background-size:calc(45% + 22px) 100%,45% calc(100% + 22px),100% 100%,100% 100%;background-repeat:no-repeat,no-repeat,no-repeat,no-repeat;animation:fx-grid-move 1.1s linear infinite}
+.card.lb tbody tr.fx-grid:hover .av{animation:fx-spin 6s linear infinite}
+.fx-beast{--fx-c:#ff4d5a;--fx-rgb:255,77,90}
+@keyframes fx-beast-move{0%{background-position:right -90px center,0 50px,0 42px,0 57px,0 0,0 0}14%{background-position:right 40px center,0 50px,0 42px,0 57px,0 0,0 0}62%{background-position:right 40px center,0 0,0 0,0 0,0 0,0 0}63%,100%{background-position:right -90px center,0 0,0 0,0 0,0 0,0 0}}
+.card.lb tbody tr.fx-beast:hover{background-image:linear-gradient(112deg,transparent 0 30%,rgba(255,77,90,.95) 31% 34%,transparent 35% 47%,rgba(255,77,90,.95) 48% 51%,transparent 52% 64%,rgba(255,77,90,.95) 65% 68%,transparent 69%),radial-gradient(circle at 62% 50%,rgba(255,120,120,.85) 0 1.3px,transparent 2.4px),radial-gradient(circle at 74% 50%,rgba(255,77,90,.8) 0 1.5px,transparent 2.6px),radial-gradient(circle at 86% 50%,rgba(255,150,140,.8) 0 1.2px,transparent 2.3px),radial-gradient(ellipse 45% 150% at 90% 60%,rgba(255,60,70,.42),transparent 70%),linear-gradient(90deg,transparent 40%,rgba(60,10,14,.8));
+  background-size:60px 70%,100% 50px,100% 42px,100% 57px,100% 100%,100% 100%;background-repeat:no-repeat,repeat-y,repeat-y,repeat-y,no-repeat,no-repeat;animation:fx-beast-move 1.8s linear infinite}
+.card.lb tbody tr.fx-beast:hover .av{animation:fx-shake 1.8s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.card.lb tbody tr.fx:hover,.card.lb tbody tr.fx:hover .av,.fxtag::after,tr.fx:hover .fxtag svg{animation:none!important}}
+
+
+/* ===== Left nav as a labelled menu on wide screens, like the reference's "menu sweep": icon + name in each item's own
+   colour, the colour sweeps in on hover with a nudging arrow, the open page stays softly filled. Narrower screens keep
+   the icon bar, with icons always in their colour. Phones keep the bottom menu. ===== */
+@media(min-width:1200px){
+  :root{--rail:208px}
+  .rail,.frame>.rail{align-items:stretch!important;padding:14px 10px!important;gap:4px!important}
+  .rail::before{content:"Menu";display:block;padding:2px 12px 8px;font:600 11px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:#7c8292}
+  .rail a{width:auto!important;height:44px!important;display:flex!important;align-items:center;justify-content:flex-start;gap:12px;padding:0 12px!important;border-radius:8px!important;color:#a3a9b6!important}
+  .rail a svg{flex:none;fill:var(--rc,currentColor)!important}
+  .rail a:hover,.rail a.on{color:#fff!important}
+  .rail a .rail-lbl{position:static!important;opacity:1!important;transform:none!important;flex:1;display:flex!important;align-items:center;justify-content:space-between;gap:8px;
+    background:none!important;border:0!important;box-shadow:none!important;padding:0!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+    font:600 13.5px var(--display)!important;letter-spacing:.06em!important;text-transform:uppercase;color:inherit!important;overflow:visible!important;white-space:nowrap}
+  .rail a:hover .rail-lbl{background:none!important}
+  .rail a .rail-lbl::after{display:none}
+  .rail a .rail-lbl::before{opacity:0;transition:opacity .3s var(--ease-out)}
+  .rail a:hover .rail-lbl::before{opacity:1}
+  .rail a.on::before{transform:scaleX(1);opacity:.32}
+  .rail a.on:hover::before{opacity:.9}
+  .rail a::after{left:-10px}
+  .rail i{width:auto!important;margin:6px 12px!important}
+  .rail-v{align-self:center}
+}
+@media(min-width:701px) and (max-width:1199px){
+  .rail a svg{fill:var(--rc,currentColor)!important;opacity:.85}
+  .rail a:hover svg,.rail a.on svg{opacity:1}
+}
+/* Items the site hides (Register once the tournament has started, My Team before a team logs in) stay hidden in every menu layout */
+.rail a[hidden],.rail [hidden]{display:none!important}
+/* Badges and theme tags never squeeze (their light sweep clips anything that overflows); long team names shorten with "…" */
+.badge,.fxtag{flex-shrink:0}
+.tn>span:not(.badge):not(.av):not(.fxtag){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Admin dashboard match timeline: the middle text wraps so the status badge keeps its full width */
+.tl{grid-template-columns:96px minmax(0,1fr) auto}
+@media(max-width:560px){.tl{grid-template-columns:76px minmax(0,1fr)}}
+/* The top background art is sized to the window (100vw, which includes the scrollbar): never let it cause sideways scrolling */
+html,body{overflow-x:clip}

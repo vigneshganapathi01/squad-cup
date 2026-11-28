@@ -6,10 +6,10 @@ const MAPS = ['Bermuda', 'Purgatory', 'Kalahari', 'Alpine', 'NeXTerra', 'Bermuda
 // ---------- storage ----------
 function fresh() {
   return { settings: { name: 'Justice Cup Season 2', slots: 252, wildCards: 12, regOpen: true, regCloses: '2026-12-20', prize: '₹50,000', organiser: 'DJ Esports', startDate: '2026-12-27' },
-    teams: [], seq: 0, stages: [], log: [], complaints: [], groupLinks: {}, notifications: [], wcInvites: [] };
+    teams: [], seq: 0, stages: [], log: [], complaints: [], groupLinks: {}, notifications: [], wcInvites: [], subRequests: [] };
 }
 let S = (window.Cloud && Cloud.on) ? fresh() : (load(KEY) || fresh());
-S.groupLinks = S.groupLinks || {}; S.notifications = S.notifications || []; S.wcInvites = S.wcInvites || [];
+S.groupLinks = S.groupLinks || {}; S.notifications = S.notifications || []; S.wcInvites = S.wcInvites || []; S.subRequests = S.subRequests || [];
 S.settings = Object.assign(fresh().settings, S.settings);
 let session = load(SKEY) || { role: null, teamCode: null };
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
@@ -54,6 +54,37 @@ function teamIcon(name) {
   return null;
 }
 const tname = id => { const t = team(id); return t ? `<span class="tn">${avatar(t)}<span>${esc(t.name)}</span>${t.entry === 'WC' ? ' <span class="badge b-wc">WC</span>' : ''}</span>` : '?'; };
+// UI only: a team's animation theme from a word in its name (fire, storm, frost …), shown as a tag and as a row effect
+// on the leaderboards. Teams whose name has none of these words keep the plain violet effect.
+const TEAM_FX = {
+  ember: { tag: 'Fire', words: ['fire', 'blaze', 'inferno', 'flame', 'burn', 'phoenix', 'fury', 'dragon', 'lava', 'heat', 'hell', 'rage', 'magma', 'ember'],
+    icon: 'M12 2s5 4.5 5 10a5 5 0 0 1-10 0c0-3 2-4.5 2-4.5s0 2.5 2 3.5c0-4 1-9 1-9z' },
+  storm: { tag: 'Storm', words: ['thunder', 'storm', 'bolt', 'lightning', 'volt', 'shock', 'flash', 'strike', 'spark', 'nova', 'tempest', 'cyclone'],
+    icon: 'M13 2 4 14h7l-1 8 9-12h-7z' },
+  frost: { tag: 'Frost', words: ['ice', 'frost', 'snow', 'winter', 'freeze', 'frozen', 'cold', 'blizzard', 'glacier', 'arctic', 'polar'],
+    icon: 'M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5M9 4l3 2 3-2M9 20l3-2 3 2' },
+  venom: { tag: 'Venom', words: ['venom', 'viper', 'cobra', 'snake', 'toxic', 'poison', 'python', 'scorpion', 'acid', 'mamba'],
+    icon: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z' },
+  void: { tag: 'Shadow', words: ['shadow', 'ghost', 'dark', 'night', 'phantom', 'void', 'reaper', 'soul', 'demon', 'ninja', 'rogue', 'death', 'specter', 'owl', 'owls'],
+    icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z' },
+  royal: { tag: 'Royal', words: ['king', 'royal', 'crown', 'legend', 'queen', 'emperor', 'empire', 'gold', 'golden', 'elite', 'champion', 'titan', 'spartan', 'warrior'],
+    icon: 'M3 8l4 4 5-7 5 7 4-4-2 11H5z' },
+  grid: { tag: 'Cyber', words: ['cyber', 'tech', 'pixel', 'neon', 'glitch', 'digital', 'matrix', 'robo', 'bot', 'byte', 'esports', 'gaming'],
+    icon: 'M7 7h10v10H7zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3' },
+  beast: { tag: 'Beast', words: ['wolf', 'hawk', 'falcon', 'raptor', 'panther', 'kraken', 'tiger', 'lion', 'eagle', 'shark', 'beast', 'bull', 'bear', 'claw', 'fang', 'army'],
+    icon: 'M6 4c2 5 2 11-1 16M11 3c2 5 2 12-1 18M16 4c2 5 2 11-1 16' }
+};
+function teamFx(name) {
+  const words = String(name || '').toLowerCase().split(/[^a-z]+/).filter(Boolean).map(w => w.replace(/s$/, ''));
+  for (const w of words) for (const [k, fx] of Object.entries(TEAM_FX)) if (fx.words.some(x => x === w || x === w + 's' || x.replace(/s$/, '') === w)) return k;
+  // No theme word in the name: a "random" theme picked from the name itself, so a team always keeps the same one.
+  const keys = Object.keys(TEAM_FX), h = [...String(name || '')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return name ? keys[h % keys.length] : '';
+}
+// Team name for the leaderboards: emblem, name and the theme tag.
+const tnameFx = id => { const t = team(id), k = t && teamFx(t.name); if (!k) return tname(id);
+  return tname(id).replace(/<\/span>$/, ` <span class="fxtag fx-${k}" title="${TEAM_FX[k].tag} team"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TEAM_FX[k].icon}"/></svg><b>${TEAM_FX[k].tag}</b></span></span>`); };
+const fxClass = id => { const t = team(id), k = t && teamFx(t.name); return k ? ' fx fx-' + k : ''; };
 const slotTeams = () => S.teams.filter(t => t.entry === 'SLOT');
 const usedSlots = () => slotTeams().filter(t => t.status === 'pending' || t.status === 'approved').length;
 const maskMobile = m => m ? m.slice(0, 2) + 'xxxxxx' + m.slice(-2) : '';
@@ -92,11 +123,32 @@ function statusBadge(s) {
 }
 function nextCode() { if (Cloud.on) return null; // the database assigns Team IDs online
   S.seq++; return 'FF-' + String(S.seq).padStart(4, '0'); }
-function allPlayers(exceptId) { return S.teams.filter(t => t.id !== exceptId && t.status !== 'rejected' && t.status !== 'withdrawn').flatMap(t => t.players); }
+function allPlayers(exceptId) { return S.teams.filter(t => t.id !== exceptId && t.status !== 'rejected' && t.status !== 'withdrawn').flatMap(t => t.players.concat(t.subs || [])); }
+// Team passwords in the offline demo (the online site keeps them in the database). System passwords are temporary.
+const genPass = () => { const a = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; return Array.from({ length: 10 }, () => a[Math.floor(Math.random() * a.length)]).join(''); };
+function demoSetPass(t, pw, by) { t.pass = pw; t.passBy = by; t.passAt = new Date().toISOString(); t.mustChange = by !== 'team'; }
+const pwInfo = t => Cloud.on ? Cloud.passwords[t.id] : t.pass ? { password: t.pass, set_by: t.passBy, set_at: t.passAt } : null;
+// "ff 1", "FF0001", "ff-0001" → "FF-0001". null if it is not a Team ID.
+const normCode = v => { const m = String(v || '').toUpperCase().replace(/\s/g, '').match(/^FF-?(\d{1,6})$/); return m ? 'FF-' + String(Number(m[1])).padStart(4, '0') : null; };
+// A team registered or logged in on this device: only then the site shows the My Team button.
+const hasTeam = () => !!(session.myTeam || session.teamCode || session.teamToken);
+// Errors in a team's players that were already there before this edit (e.g. a name clash from old data) don't block saving.
+function newTeamErrors(t, data, names) {
+  const before = new Set(E.validateTeam({ name: t.name, players: t.players, subs: t.subs || [] }, allPlayers(t.id), names));
+  return E.validateTeam(data, allPlayers(t.id), names).filter(e => !before.has(e));
+}
+// Redraw the page but keep what was typed in a form (used when a form shows an error).
+function rerenderKeeping(form) {
+  const sel = 'form[data-form="' + form.dataset.form + '"]' + ['m', 'id'].filter(k => form.dataset[k]).map(k => `[data-${k}="${form.dataset[k]}"]`).join('');
+  const vals = [...form.elements].filter(e => e.name && e.type !== 'file' && e.type !== 'hidden').map(e => [e.name, /checkbox|radio/.test(e.type) ? e.checked : e.value, e.type]);
+  render();
+  const f2 = document.querySelector(sel); if (!f2) return;
+  vals.forEach(([n, v, ty]) => { const e = f2.elements[n]; if (!e || !e.tagName) return; if (/checkbox|radio/.test(ty)) e.checked = v; else e.value = v; });
+}
 
 function makeTeam(data, entry, source) {
   const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), code: nextCode(), name: data.name.trim(),
-    logo: data.logo || null, players: data.players, captainMobile: data.players[0].mobile, entry, source, createdAt: new Date().toISOString(), status: 'pending', slotNo: null };
+    logo: data.logo || null, players: data.players, captainMobile: data.players[0].mobile, entry, source, createdAt: new Date().toISOString(), status: 'pending', slotNo: null, waOptIn: !!data.waOptIn, subs: data.subs || [] };
   if (entry === 'SLOT') {
     if (usedSlots() < S.settings.slots) t.slotNo = freeSlotNo(); else t.status = 'waitlist';
   } else t.status = 'approved';
@@ -508,20 +560,27 @@ function loadSample(slots = 252, wcCount = 12) {
 }
 
 // ---------- registration form ----------
-function playerFields(prefix, i, p = {}) {
-  return `<div class="player"><h4>Player ${i + 1}${i === 0 ? ' · Captain (contact)' : ''}</h4><div class="pf">
-    <div><label>In Game Name *</label><input name="${prefix}${i}name" value="${esc(p.name)}" required maxlength="20" autocomplete="off" placeholder="As shown in Free Fire"></div>
-    <div><label>Mobile *</label><input name="${prefix}${i}mobile" value="${esc(p.mobile)}" inputmode="numeric" maxlength="10" required placeholder="10 digits"></div>
-    <div><label>Email *</label><input name="${prefix}${i}email" value="${esc(p.email)}" type="email" required></div>
-    <div><label>Free Fire UID *</label><input name="${prefix}${i}uid" value="${esc(p.uid)}" inputmode="numeric" maxlength="12" required placeholder="8–12 digits"></div>
+// opt.sub: an optional extra player (substitute / new player). Only the captain's email is required.
+function playerFields(prefix, i, p = {}, opt = {}) {
+  const sub = !!opt.sub, mailReq = opt.emailRequired ?? (!sub && i === 0), star = sub ? '' : ' *';
+  const title = opt.title || (sub ? 'Substitute <span class="muted">(optional)</span>' : `Player ${i + 1}${i === 0 ? ' · Captain (contact)' : ''}`);
+  return `<div class="player${sub ? ' player-sub' : ''}"><h4>${title}</h4>${opt.note ? `<p class="small muted" style="margin:-4px 0 8px">${opt.note}</p>` : ''}<div class="pf">
+    <div><label>In Game Name${star}</label><input name="${prefix}${i}name" value="${esc(p.name)}" ${sub ? '' : 'required'} maxlength="20" autocomplete="off" placeholder="As shown in Free Fire"></div>
+    <div><label>Mobile${star}</label><input name="${prefix}${i}mobile" value="${esc(p.mobile)}" inputmode="numeric" maxlength="10" ${sub ? '' : 'required'} placeholder="10 digits"></div>
+    <div><label>Email${mailReq ? ' *' : ' <span class="muted">(optional)</span>'}</label><input name="${prefix}${i}email" value="${esc(p.email)}" type="email" ${mailReq ? 'required' : ''}></div>
+    <div><label>Free Fire UID${star}</label><input name="${prefix}${i}uid" value="${esc(p.uid)}" inputmode="numeric" maxlength="12" ${sub ? '' : 'required'} placeholder="8–12 digits"></div>
   </div></div>`;
 }
+const subFields = d => playerFields('s', 0, (d.subs || [])[0] || {}, { sub: true, note: 'A 5th player who can come in for anyone. Fill In Game Name, mobile and UID, or leave it all empty.' });
+const readPlayer = (f, key) => ({ name: (f.get(key + 'name') || '').trim(), mobile: (f.get(key + 'mobile') || '').replace(/\D/g, ''),
+  email: (f.get(key + 'email') || '').trim().toLowerCase(), uid: (f.get(key + 'uid') || '').replace(/\D/g, '') });
 function readTeamForm(form) {
   const f = new FormData(form);
-  return { name: (f.get('teamName') || '').trim(), players: [0, 1, 2, 3].map(i => ({
-    name: (f.get('p' + i + 'name') || '').trim(), mobile: (f.get('p' + i + 'mobile') || '').replace(/\D/g, ''),
-    email: (f.get('p' + i + 'email') || '').trim().toLowerCase(), uid: (f.get('p' + i + 'uid') || '').replace(/\D/g, '') })) };
+  return { name: (f.get('teamName') || '').trim(), players: [0, 1, 2, 3].map(i => readPlayer(f, 'p' + i)),
+    subs: f.has('s0name') ? [readPlayer(f, 's0')].filter(p => !E.isBlankPlayer(p)) : undefined, waOptIn: !!f.get('waOptIn') };
 }
+// Registration: the captain agrees to get the Team ID and match updates on WhatsApp (Meta needs this opt-in).
+const waOptInField = d => `<label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" name="waOptIn" ${d.waOptIn ? 'checked' : ''}> Send our Team ID and match updates to the captain's WhatsApp (from ${esc(S.settings.organiser || 'the organiser')}). Optional: you can still see everything on My Team.</label>`;
 let formDraft = null, formErrors = [], formLogo = null, wcLogo = null;
 function logoField(cur) {
   return `<label>Team logo * <span class="muted">(PNG or JPG, square works best)</span></label>
@@ -596,10 +655,13 @@ function viewRegister() {
     ${closed ? `<div class="notice" style="margin-top:12px">Registration is closed.</div>` : `
     ${left === 0 ? `<div class="notice" style="margin-top:12px">All slots are full. You can still register and join the <b>waitlist</b>; you get a slot if a team drops out.</div>` : ''}
     ${formErrors.length ? `<div class="errors"><b>Please fix:</b><ul>${formErrors.map(e => '<li>' + esc(e) + '</li>').join('')}</ul></div>` : ''}
+    <p class="small muted" style="margin:10px 0 0">Already registered? <a href="#/my-team">Log in to My Team</a></p>
     <form data-form="register" novalidate>
       <label>Team name *</label><input name="teamName" value="${esc(d.name)}" required maxlength="30">
       ${logoField(formLogo)}
       ${d.players.map((p, i) => playerFields('p', i, p)).join('')}
+      ${subFields(d)}
+      ${waOptInField(d)}
       <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" name="agree" required> I accept the <a href="#/info">rules</a> and confirm all players are 18+ or have a parent's permission.</label>
       <div class="row" style="margin-top:14px"><button class="btn btn-lg" type="submit">Submit registration</button></div>
     </form>`}
@@ -636,13 +698,14 @@ function submitRegister(form) {
   if (Cloud.on) {
     const btn = form.querySelector('button'); btn.disabled = true; btn.textContent = 'Submitting…';
     Cloud.register(data).then(r => {
-      lastRegistered = { ...r, players: [] }; S.teams.push(lastRegistered);
+      lastRegistered = { ...r, players: [] }; S.teams.push(lastRegistered); session.myTeam = r.code;
       formDraft = null; formErrors = []; formLogo = null; save();
       location.hash = '#/registered/' + r.code;
     }, err => { formErrors = [err.message]; render(); window.scrollTo(0, 0); });
     return;
   }
   const t = makeTeam(data, 'SLOT', 'form');
+  demoSetPass(t, genPass(), 'email'); session.myTeam = t.code;
   log('Team registered', t.code + ' ' + t.name);
   formDraft = null; formErrors = []; formLogo = null; save();
   location.hash = '#/registered/' + t.code;
@@ -653,20 +716,26 @@ function viewRegistered(code) {
   if (!t) return `<p>Team not found.</p>`;
   const msg = `${t.name} is registered for ${S.settings.name}. Team ID: ${t.code}.`;
   const wcNote = t.entry === 'WC' ? '<div class="notice" style="text-align:left;margin-bottom:10px">★ <b>Wild Card entry received.</b> The organiser will approve it and place your team in its stage. Until then, your team is not shown on the public site.</div>' : '';
-  const mailNote = wcNote + (!Cloud.on ? '<p class="muted">Save your Team ID. You need it with the captain\'s mobile to open your dashboard.</p>'
-    : t.emailed ? `<div class="notice" style="text-align:left">📧 We emailed your <b>Team ID and password</b> to <b>${esc(t.emailTo || 'the captain email')}</b>. Use that email + password on <b>My Team</b>. Check spam if you don't see it in a few minutes.</div>`
-    : '<div class="notice" style="text-align:left">📧 Your login password will be emailed to the captain email soon. Then log in on <b>My Team</b>.</div>');
+  // Where the Team ID and temporary password went. Online: what the database really sent. Offline demo: shown here.
+  const where = 'your email' + ((Cloud.on ? t.whatsapped : t.waOptIn) ? ' and WhatsApp' : '');
+  const sent = Cloud.on
+    ? (t.emailed ? `📧 Your Team ID and a <b>temporary password</b> were sent to ${where}${t.emailTo ? ' (' + esc(t.emailTo) + ')' : ''}. Check spam if you don't see the email in a few minutes.`
+      : '📧 Your temporary password will be emailed to the captain soon.')
+    : `📧 On the live site your Team ID and a <b>temporary password</b> are sent to ${where}. <span class="muted">Demo:</span> your temporary password is <code class="pw">${esc(t.pass || '')}</code>`;
+  const state = t.entry === 'WC' ? '<span class="badge b-wc">Wild Card</span> ' + statusBadge(t.status) : t.status === 'waitlist' ? '<span class="badge b-warn">Waitlist</span> All slots are full right now.' : 'Slot ' + t.slotNo + ' · ' + statusBadge(t.status);
   return `<div class="card ok reg-done" style="max-width:560px;margin:auto;text-align:center">
     <div class="rd-badge" aria-hidden="true"><svg viewBox="0 0 96 96"><path class="rd-hex" d="M48 5 85 26.5v43L48 91 11 69.5v-43z"/><path class="rd-hex2" d="M48 15 76 31v34L48 81 20 65V31z"/><path class="rd-chk" d="M33 49.5 43.5 60 64 38"/></svg></div>
-    <div class="rd-eb">Squad locked in</div>
-    <h1>Registered</h1>
-    ${mailNote}
-    <div class="rd-id">${avatar(t, 64)}<div class="rd-id-t"><span>Team ID</span><div class="big-code">${esc(t.code)}</div></div></div>
-    <p>${esc(t.name)} · ${t.entry === 'WC' ? '<span class="badge b-wc">Wild Card</span> ' + statusBadge(t.status) : t.status === 'waitlist' ? '<span class="badge b-warn">Waitlist</span> All slots are full right now.' : 'Slot ' + t.slotNo + ' · ' + statusBadge(t.status) + ' (waiting for admin approval)'}</p>
-    <div class="row" style="justify-content:center">
-      <button class="btn" data-act="copy" data-text="${esc(t.code)}">Copy Team ID</button>
+    <div class="rd-eb">${t.status === 'waitlist' ? 'On the waitlist' : 'Slot locked in'}</div>
+    <h1>Your team is in review</h1>
+    ${wcNote}
+    <div class="rd-id">${avatar(t, 64)}<div class="rd-id-t"><span>Team ID</span><div class="big-code">${esc(t.code)}</div></div>
+      <button class="btn small ghost" data-act="copy" data-text="${esc(t.code)}">Copy ID</button></div>
+    <p>${esc(t.name)} · ${state}</p>
+    <div class="notice" style="text-align:left">${sent}<br>Log in on <b>My Team</b> with your captain email or Team ID and this password, then set your own password.</div>
+    <div class="notice small" style="text-align:left;margin-top:8px">✏️ You can change your team members on My Team only <b>until the admin approves your team</b>. After approval, ask the organiser for a substitute instead.</div>
+    <div class="row" style="justify-content:center;margin-top:12px">
+      <a class="btn" href="#/my-team">Open My Team</a>
       <a class="btn ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Share on WhatsApp</a>
-      <a class="btn ghost" href="#/my-team">Open My Team</a>
     </div></div>`;
 }
 
@@ -674,7 +743,7 @@ function viewRegistered(code) {
 let loginError = '';
 let resetMsg = '';
 function viewMyTeamLogin() {
-  if (Cloud.on) return `<div class="card glass" style="max-width:420px;margin:auto">
+  return `<div class="card glass" style="max-width:420px;margin:auto">
     <h1>My Team</h1><p class="sub">Log in with the captain's email or your Team ID, and your password.</p>
     ${loginError ? `<div class="errors">${esc(loginError)}</div>` : ''}
     <form data-form="teamlogin">
@@ -682,21 +751,11 @@ function viewMyTeamLogin() {
       <label>Password</label><input name="password" type="password" required autocomplete="current-password">
       <div class="row" style="margin-top:14px"><button class="btn">Log in</button></div>
     </form>
-    <details style="margin-top:16px"${resetMsg ? ' open' : ''}><summary class="small">Forgot or didn't get the password?</summary>
+    ${Cloud.on ? `<details style="margin-top:16px"${resetMsg ? ' open' : ''}><summary class="small">Forgot or didn't get the password?</summary>
       <form data-form="forgot" style="margin-top:8px"><label>Captain email</label><input name="email" type="email" required>
         <div class="row" style="margin-top:10px"><button class="btn ghost small">Email me a new password</button></div></form>
       ${resetMsg ? `<p class="small" style="margin-top:8px">${esc(resetMsg)}</p>` : ''}
-    </details>
-  </div>`;
-  return `<div class="card" style="max-width:420px;margin:auto">
-    <h1>My Team</h1><p class="sub">Enter your Team ID and the captain's mobile.</p>
-    ${loginError ? `<div class="errors">${esc(loginError)}</div>` : ''}
-    <form data-form="teamlogin">
-      <label>Team ID</label><input name="code" placeholder="FF-0001" required>
-      <label>Captain mobile</label><input name="mobile" inputmode="numeric" maxlength="10" required>
-      <div class="row" style="margin-top:14px"><button class="btn">Open dashboard</button></div>
-    </form>
-    ${Cloud.on ? '' : '<p class="small muted" style="margin-top:12px">Demo: Team Thunder → <b>FF-0001</b> · <b>9876543210</b> (after loading sample data in Staff → Settings)</p>'}
+    </details>` : `<p class="small muted" style="margin-top:14px">Demo: Team Thunder → <b>FF-0001</b> with password <b>9876543210</b> (sample teams use the captain's mobile as their first password). A team you register here shows its password on the success screen.</p>`}
   </div>`;
 }
 function nextAction(t) {
@@ -732,9 +791,54 @@ function nextAction(t) {
   if (m.status === 'live') return { label: where, main: head + ' · LIVE', sub: 'Good luck!' };
   return { label: where, main: 'Match ' + m.no + ' finished', sub: m.resultStatus === 'submitted' ? 'Results are being checked by the admin.' : 'Results will be posted soon.' };
 }
+let squadEdit = false, squadDraft = null, squadErrors = [], subErrors = [], pwErr = '';
+// After a temporary password (registration email, admin, "forgot password") the team must choose its own.
+function viewNewPassword(t, forced) {
+  return `<div class="card glass" style="max-width:440px;margin:${forced ? 'auto' : '14px 0 0'}"><h${forced ? 1 : 3}>${forced ? 'Set your own password' : 'Change password'}</h${forced ? 1 : 3}>
+    <p class="sub">${forced ? `Welcome, ${esc(t.name)}. You logged in with a temporary password. Choose your own to open My Team.` : 'Choose a new password for your team login.'}</p>
+    ${pwErr ? `<div class="errors">${esc(pwErr)}</div>` : ''}
+    <form data-form="teampw" autocomplete="off">
+      <label>New password</label><input name="pw" type="password" minlength="6" maxlength="40" required autocomplete="new-password">
+      <label>Type it again</label><input name="pw2" type="password" minlength="6" maxlength="40" required autocomplete="new-password">
+      <p class="small muted">6 to 40 characters, no spaces.</p>
+      <div class="row" style="margin-top:10px"><button class="btn">Save password</button>${forced ? '<button type="button" class="btn ghost" data-act="teamlogout">Log out</button>' : ''}</div>
+    </form></div>`;
+}
+const playerRow = (p, label) => `<tr><td>${label}</td><td>${esc(p.name)}</td><td>${esc(p.uid)}</td><td>${maskMobile(p.mobile)}</td></tr>`;
+// Players card: edit freely until the admin approves; after that, ask for a substitute.
+function squadCard(t) {
+  const open = t.status === 'pending' || t.status === 'waitlist';
+  if (open && squadEdit) {
+    const d = squadDraft || { players: t.players, subs: t.subs || [] };
+    return `<div class="card"><div class="row between"><h3>Edit players</h3><button class="btn ghost small" data-act="squadEdit">Cancel</button></div>
+      ${squadErrors.length ? `<div class="errors"><b>Not saved:</b><ul>${squadErrors.map(e => '<li>' + esc(e) + '</li>').join('')}</ul></div>` : ''}
+      <form data-form="teamsquad" novalidate>${d.players.map((p, i) => playerFields('p', i, p)).join('')}${subFields(d)}
+        <p class="small muted">Player 1 is the captain: their email is your login.</p>
+        <div class="row" style="margin-top:10px"><button class="btn">Save players</button></div></form></div>`;
+  }
+  return `<div class="card"><div class="row between"><h3>Players</h3><button class="btn ghost small" data-act="squadEdit" ${open ? '' : 'disabled title="Your team is approved: players are locked"'}>Edit players</button></div>
+    <div class="tw"><table><thead><tr><th>#</th><th>In Game Name</th><th>UID</th><th>Mobile</th></tr></thead><tbody>
+      ${t.players.map((p, i) => playerRow(p, (i + 1) + (i === 0 ? ' 👑' : ''))).join('')}${(t.subs || []).map(p => playerRow(p, 'Sub')).join('')}</tbody></table></div>
+    <p class="small muted" style="margin-top:8px">${open ? 'You can change your players until the admin approves your team.' : 'Your team is approved, so players are locked. Need a change? Ask for a substitute below.'}</p></div>`;
+}
+function subRequestCard(t) {
+  if (t.status !== 'approved') return '';
+  const mine = (S.subRequests || []).filter(r => r.teamId === t.id), sub = (t.subs || [])[0];
+  const outName = r => esc(t.players[r.out - 1]?.name || 'Player ' + r.out);
+  return `<div class="card"><h3>Substitute request</h3><p class="small muted">A player can't play? Ask here. The organiser approves it before the change counts.</p>
+    ${subErrors.length ? `<div class="errors"><b>Not sent:</b><ul>${subErrors.map(e => '<li>' + esc(e) + '</li>').join('')}</ul></div>` : ''}
+    <form data-form="subreq" novalidate>
+      <label>Player who leaves</label><select name="out">${t.players.map((p, i) => `<option value="${i + 1}">${i + 1}. ${esc(p.name)}${i === 0 ? ' (captain)' : ''}</option>`).join('')}</select>
+      ${playerFields('n', 0, sub || {}, { sub: true, title: 'Player who comes in', note: sub ? 'Filled with your registered substitute. Change it for someone else.' : 'If the captain leaves, the new player needs an email: it becomes your login.' })}
+      <label>Reason</label><textarea name="reason" rows="2" maxlength="500" placeholder="For example: exams, phone broken"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn small">Send request</button></div></form>
+    ${mine.length ? `<div style="margin-top:10px">${mine.map(r => `<p class="small">• ${outName(r)} → <b>${esc(r.player.name)}</b> — ${statusBadge({ open: 'pending', approved: 'approved', rejected: 'rejected' }[r.status] || r.status)}${r.answer ? ' · ' + esc(r.answer) : ''}</p>`).join('')}</div>` : ''}
+  </div>`;
+}
 function viewTeamDash() {
   const t = S.teams.find(x => x.code === session.teamCode);
   if (!t) { if (Cloud.on) { Cloud.refreshTeam().then(ok => ok && render()); return '<p class="muted">Loading…</p>'; } session.teamCode = null; save(); return viewMyTeamLogin(); }
+  if (session.mustChange) return viewNewPassword(t, true);
   const na = nextAction(t);
   const history = S.stages.map(st => {
     const g = units(st).find(g => g.teamIds.includes(t.id)); if (!g) return '';
@@ -743,24 +847,25 @@ function viewTeamDash() {
     return `<h3 style="margin-top:16px">${st.name} · Group ${GL(g.label)} <span class="muted small">· rank #${me.rank} · ${me.points} pts</span></h3>
       ${rows ? `<div class="tw"><table><thead><tr><th>Match</th><th>Map</th><th>Position</th><th>Kills</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">No results yet.</p>'}`;
   }).join('');
-  const myMatches = S.stages.flatMap(st => st.groups.filter(g => g.teamIds.includes(t.id)).flatMap(g => g.matches.filter(m => m.resultStatus === 'approved').map(m => ({ m, st }))));
+  const myMatches = S.stages.flatMap(st => st.groups.filter(g => g.teamIds.includes(t.id)).flatMap(g => g.matches.filter(m => m.resultStatus === 'approved').map(m => ({ m, st })))).reverse();   // most recent first
   return `<div class="row between"><div class="row" style="gap:14px">${avatar(t, 64)}<div><h1>${esc(t.name)} ${t.entry === 'WC' ? '<span class="badge b-wc">Wild Card</span>' : ''}</h1><p class="sub">Team ID ${esc(t.code)} ${t.slotNo ? '· Slot ' + t.slotNo : ''} · ${statusBadge(t.status)}</p></div></div>
     <button class="btn ghost small" data-act="teamlogout">Log out</button></div>
   <div class="next"><div class="label">${esc(na.label)}</div><div class="main">${esc(na.main)}</div><div class="muted">${esc(na.sub)}</div>${na.room || ''}${na.action ? '<div style="margin-top:10px">' + na.action + '</div>' : ''}</div>
   ${statCards(t)}
   ${myPath(t)}
   <div class="grid g2" style="margin-top:14px">
-    <div class="card"><h3>Players</h3><div class="tw"><table><thead><tr><th>#</th><th>In Game Name</th><th>UID</th><th>Mobile</th></tr></thead><tbody>
-      ${t.players.map((p, i) => `<tr><td>${i + 1}${i === 0 ? ' 👑' : ''}</td><td>${esc(p.name)}</td><td>${esc(p.uid)}</td><td>${maskMobile(p.mobile)}</td></tr>`).join('')}</tbody></table></div></div>
+    ${squadCard(t)}
     <div class="card"><h3>Complaint about a result</h3><p class="small muted">Within 30 minutes of the result, with a screenshot.</p>
       ${myMatches.length ? `<form data-form="complaint"><input type="hidden" name="team" value="${t.id}">
         <label>Match</label><select name="match">${myMatches.map(({ m, st }) => `<option value="${m.id}">${st.name} · Match ${m.no}</option>`).join('')}</select>
         <label>What is wrong?</label><textarea name="reason" rows="2" required></textarea>
-        <label>Screenshot</label><input type="file" name="shot" accept="image/*">
+        <label>Screenshot *</label><input type="file" name="shot" accept="image/*" required>
         <div class="row" style="margin-top:10px"><button class="btn small">Send complaint</button></div></form>` : '<p class="muted small">Available after your first result.</p>'}
       ${S.complaints.filter(c => c.teamId === t.id).map(c => `<p class="small">• ${esc(c.reason)} — ${statusBadge(c.status)} ${c.answer ? esc(c.answer) : ''}</p>`).join('')}
     </div>
+    ${subRequestCard(t)}
   </div>
+  <details style="margin-top:14px"><summary class="small">Change password</summary>${viewNewPassword(t, false)}</details>
   ${teamWaCard(t)}
   <h2>Results</h2>${history || '<p class="muted">No matches yet.</p>'}`;
 }
@@ -839,7 +944,7 @@ function hero(route) {
   const kills = ms.filter(x => x.m.resultStatus === 'approved').reduce((a, x) => a + Object.values(x.m.results).reduce((b, r) => b + (r.kills || 0), 0), 0);
   const fmt = `Groups of 12: ${pathText()} teams`;
   const shown = teams.filter(t => t.entry === 'SLOT').slice(0, 4);
-  const tabs = [['', 'Overview', true], ['register', 'Register', !S.stages.length && S.settings.regOpen], ['groups', 'Group Stage', true], ['bracket', 'Bracket', true], ['schedule', 'Matches', true], ['leaderboard', 'Standings', true], ['info', 'Rules', true]].filter(t => t[2]);
+  const tabs = [['', 'Overview', true], ['register', 'Register', !S.stages.length && S.settings.regOpen], ['info', 'Rules', true]].filter(t => t[2]);
   return `<section class="th">
     <div class="th-art" aria-hidden="true"></div>
     <div class="th-in">
@@ -849,7 +954,7 @@ function hero(route) {
         <div class="th-meta"><span>${IC.pad} Free Fire</span><span>${IC.users} ${usedSlots()}/${S.settings.slots} Teams (4v4 squad)</span><span>${IC.cup} ${esc(fmt)}</span>${S.settings.startDate ? `<span>${IC.cal} ${fmtDate(S.settings.startDate)}</span>` : ''}<span class="badge ${cls}">${esc(label)}</span></div>
       </div>
       <div class="th-side">${S.settings.organiser ? `<div class="th-org"><span>Organized by</span>${tlogo('org-logo')}<b>${esc(S.settings.organiser)}</b></div>` : ''}
-        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}<a class="btn ghost" href="#/my-team">My Team</a></div></div>
+        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
     </div>
     <div class="th-stats">
       <div>${IC.coin}<b>${esc(S.settings.prize || 'Free')}</b><span>Prize pool</span></div>
@@ -890,7 +995,7 @@ function viewOverview() {
     <div>
       <h2>${st && st.status !== 'draft' ? 'Top teams · ' + st.name : 'Get ready'}</h2>
       ${ranking.length ? `<div class="card lb"><div class="tw"><table><thead><tr><th>#</th><th>Team</th><th>Group</th><th>${BOOYAH}</th><th>Kills</th><th>Total</th></tr></thead><tbody>
-        ${ranking.map((r, i) => `<tr><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div>
+        ${ranking.map((r, i) => `<tr class="${fxClass(r.teamId).trim()}"><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div>
         <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/leaderboard">Full leaderboard →</a></div></div>` : `<div class="grid g2">${countdownCard() || '<div class="card glass"><div class="eyebrow">Status</div><div class="prize" style="font-size:26px">Groups coming soon</div></div>'}
           <div class="card glass"><div class="eyebrow">Slots</div><div class="prize" style="font-size:30px">${usedSlots()}<span class="muted" style="font-size:16px"> / ${S.settings.slots}</span></div><div class="bar" style="margin:10px 0"><i style="width:${Math.min(100, usedSlots() / S.settings.slots * 100)}%"></i></div>${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register your team</a>' : ''}</div></div>`}
       <h2>${upcoming.length ? 'Upcoming matches' : recent.length ? 'Latest results' : 'Matches'}</h2>
@@ -1238,7 +1343,7 @@ function matchBreakdown(g, teamId, cols) {
 }
 function lbRow(stage, g, r, rank, cls, withGroup) {
   const key = S.stages.indexOf(stage) + '|' + r.teamId, open = lbOpen.has(key), cols = withGroup ? 7 : 6;
-  return `<tr class="lb-row ${cls}${open ? ' open' : ''}" data-act="lbOpen" data-k="${key}" title="Show points for each match"><td class="rk">${rank}</td><td><span class="lb-caret">${open ? '▾' : '▸'}</span> ${tname(r.teamId)}</td>${withGroup ? `<td>${esc(GL(g.label))}</td>` : ''}<td>${r.booyahs}</td><td>${r.placePts}</td><td>${r.kills}</td><td class="pts"><b>${r.points}</b></td></tr>
+  return `<tr class="lb-row ${cls}${open ? ' open' : ''}${fxClass(r.teamId)}" data-act="lbOpen" data-k="${key}" title="Show points for each match"><td class="rk">${rank}</td><td><span class="lb-caret">${open ? '▾' : '▸'}</span> ${tnameFx(r.teamId)}</td>${withGroup ? `<td>${esc(GL(g.label))}</td>` : ''}<td>${r.booyahs}</td><td>${r.placePts}</td><td>${r.kills}</td><td class="pts"><b>${r.points}</b></td></tr>
     ${open ? matchBreakdown(g, r.teamId, cols) : ''}`;
 }
 function standingsTable(stage, g) {
@@ -1407,11 +1512,11 @@ function adminCounts() {
   const matches = S.stages.flatMap(s => s.groups.flatMap(g => g.matches));
   return { pending: slotTeams().filter(t => t.status === 'pending').length, results: matches.filter(m => m.resultStatus === 'submitted').length,
     complaints: S.complaints.filter(c => c.status === 'open').length, wa: S.notifications.filter(n => n.status === 'queued').length,
-    waFail: S.notifications.filter(n => n.status === 'failed').length };
+    waFail: S.notifications.filter(n => n.status === 'failed').length, subs: (S.subRequests || []).filter(r => r.status === 'open').length };
 }
 function adminShell(route, body) {
   const c = adminCounts();
-  const nav = [['Manage', [['admin', 'Dashboard'], ['admin/teams', 'Teams', c.pending], ...(wcOn() || S.teams.some(t => t.entry === 'WC') ? [['admin/wildcards', 'Wild Cards']] : []), ['admin/stages', 'Stages & groups']]],
+  const nav = [['Manage', [['admin', 'Dashboard'], ['admin/teams', 'Teams', c.pending + c.subs], ...(wcOn() || S.teams.some(t => t.entry === 'WC') ? [['admin/wildcards', 'Wild Cards']] : []), ['admin/stages', 'Stages & groups']]],
     ['Match day', [['room', 'Room panel'], ['admin/results', 'Results', c.results], ['admin/ocr', 'Upload screenshots'], ['admin/whatsapp', 'WhatsApp', c.wa], ['admin/complaints', 'Complaints', c.complaints]]],
     ['System', [['admin/ads', 'Ads'], ['admin/settings', 'Settings'], ['admin/log', 'Activity log']]]];
   const [label, cls] = tourStatus();
@@ -1435,6 +1540,7 @@ function viewAdmin() {
   const alerts = [];
   if (n.pending) alerts.push(['warn', `${n.pending} team${n.pending > 1 ? 's' : ''} waiting for approval`, '#/admin/teams', 'Review']);
   if (n.results) alerts.push(['warn', `${n.results} result${n.results > 1 ? 's' : ''} to check`, '#/admin/results', 'Approve']);
+  if (n.subs) alerts.push(['warn', `${n.subs} substitute request${n.subs > 1 ? 's' : ''} to answer`, '#/admin/teams', 'Review']);
   if (n.complaints) alerts.push(['bad', `${n.complaints} open complaint${n.complaints > 1 ? 's' : ''}`, '#/admin/complaints', 'Answer']);
   if (n.waFail) alerts.push(['bad', `${n.waFail} WhatsApp message${n.waFail > 1 ? 's' : ''} failed`, '#/admin/whatsapp', 'Follow up']);
   if (n.wa) alerts.push(['acc', `${n.wa} captain message${n.wa > 1 ? 's' : ''} ready to send`, '#/admin/whatsapp', 'Send']);
@@ -1648,18 +1754,17 @@ let loginNote = {};   // per team: why a login email was not sent
 const emailReady = () => !!(S.settings.emailFrom || '').trim();
 // Admin: a team's current password (online only). Passwords sent before the update are stored only as a hash.
 function pwCell(t) {
-  const r = Cloud.passwords[t.id];
+  const r = pwInfo(t);
   const pw = r && r.password;
   const val = !r ? '<span class="muted">Not set</span>' : !pw ? '<span class="muted" title="Sent before passwords were saved for the admin">Hidden · set a new one</span>'
     : showPw ? `<code class="pw">${esc(pw)}</code> <button class="btn ghost small" data-act="copy" data-text="${esc(pw)}" title="Copy password">Copy</button>` : '<code class="pw">••••••••••</code>';
   return `${val}<br><a class="small" href="#/admin/team/${t.id}">Change</a>`;
 }
 function passwordCard(t) {
-  if (!Cloud.on) return `<div class="card glass" style="max-width:720px;margin-top:14px"><h3>Login password</h3><p class="small muted">Team passwords work on the online site. In this offline demo, teams open My Team with Team ID + captain mobile.</p></div>`;
-  const r = Cloud.passwords[t.id], pw = r && r.password;
-  const by = r && r.set_by ? { admin: 'set by admin', email: 'emailed to the captain' }[r.set_by] || r.set_by : '';
+  const r = pwInfo(t), pw = r && r.password;
+  const by = r && r.set_by ? { admin: 'set by admin (temporary)', email: 'emailed to the captain (temporary)', team: 'set by the team' }[r.set_by] || r.set_by : '';
   return `<div class="card glass" id="pw" style="max-width:720px;margin-top:14px"><h3>Login password</h3>
-    <p class="small muted">The team logs in on My Team with <b>${esc(t.players[0].email)}</b> and this password.</p>
+    <p class="small muted">The team logs in on My Team with <b>${esc(t.players[0].email)}</b> or <b>${esc(t.code || '')}</b> and this password. A password you set here is temporary: the team must choose its own at the next login, and you see the new one here.</p>
     <div class="pw-now">${pw ? `<code class="pw big">${esc(pw)}</code> <button class="btn ghost small" data-act="copy" data-text="${esc(pw)}">Copy</button>`
       : r ? '<span class="muted">Hidden: this password was emailed before the admin could see passwords. Set a new one to see it.</span>' : '<span class="muted">No password yet.</span>'}
       ${r && r.set_at ? `<div class="small muted">Changed ${new Date(r.set_at).toLocaleString('en-IN')}${by ? ' · ' + esc(by) : ''}</div>` : ''}</div>
@@ -1683,6 +1788,19 @@ function sameNameCard() {
     <p class="small muted">These In Game Names look the same in more than one team (special letters and decorations ignored). That's allowed, since they can be different players with different UIDs. On screenshots, each is matched to the right team by the teammates next to it; if a rank shows only that one player, the admin is asked to check.</p>
     <div class="tw"><table><thead><tr><th>Name</th><th>Registered as</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
+// Admin: substitute requests from approved teams. Approving swaps the player in (and out of the team's substitute slot).
+function subRequestsAdmin() {
+  const all = S.subRequests || [], open = all.filter(r => r.status === 'open'), last = all.filter(r => r.status !== 'open').slice(0, 5);
+  if (!all.length) return '';
+  const who = p => `<b>${esc(p.name)}</b><br><span class="small muted">UID ${esc(p.uid)} · ${esc(p.mobile)}${p.email ? ' · ' + esc(p.email) : ''}</span>`;
+  const out = r => { const t = team(r.teamId); return t ? `${esc(t.players[r.out - 1]?.name || '')} <span class="small muted">(Player ${r.out}${r.out === 1 ? ', captain' : ''})</span>` : ''; };
+  return `<div class="card" style="margin:12px 0"><h3>Substitute requests ${open.length ? `<span class="badge b-warn">${open.length} open</span>` : ''}</h3>
+    ${open.length ? `<div class="tw"><table><thead><tr><th>Team</th><th>Leaves</th><th>Comes in</th><th>Reason</th><th>Asked</th><th></th></tr></thead><tbody>
+      ${open.map(r => `<tr><td>${tname(r.teamId)}</td><td>${out(r)}</td><td>${who(r.player)}</td><td class="small">${esc(r.reason || '—')}</td><td class="small">${new Date(r.at).toLocaleString('en-IN')}</td>
+        <td><div class="row"><button class="btn small green" data-act="subDecide" data-id="${r.id}" data-v="yes">Approve</button><button class="btn small ghost" data-act="subDecide" data-id="${r.id}" data-v="no">Reject</button></div></td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="small muted">No open requests.</p>'}
+    ${last.length ? `<p class="small muted" style="margin-top:8px">Answered: ${last.map(r => `${tname(r.teamId)} → ${esc(r.player.name)} (${r.status})`).join(' · ')}</p>` : ''}</div>`;
+}
 function viewTeams() {
   const q = teamFilter.q.toLowerCase();
   const list = slotTeams().filter(t => (teamFilter.status === 'all' || t.status === teamFilter.status) &&
@@ -1698,6 +1816,7 @@ function viewTeams() {
     <button class="btn ghost small" data-act="export">Export CSV</button>
     ${Cloud.on ? `<button class="btn ghost small" data-act="sendLoginsMissing" ${emailReady() ? '' : 'disabled title="Emails are off: add the sender email in Settings"'}>Email logins not sent yet</button><button class="btn ghost small" data-act="emailLog">Email log</button>` : ''}
     <button class="btn green small" data-act="approveAll">Approve all pending</button></div></div>
+  ${subRequestsAdmin()}
   ${emailLogRows ? `<div class="card" style="margin-bottom:12px"><div class="row between"><h3>Email log</h3><button class="btn ghost small" data-act="emailLogClose">Close</button></div><div class="tw"><table><thead><tr><th>When</th><th>To</th><th>Type</th><th>Result</th></tr></thead><tbody>
     ${emailLogRows.map(l => `<tr><td class="small">${new Date(l.at).toLocaleString('en-IN')}</td><td class="small">${esc(l.to_email)}</td><td>${esc(l.kind)}</td><td class="small">${l.note ? esc(l.note) : l.status ? (l.status < 300 ? '✅ Accepted by Brevo' : '❌ ' + l.status) : '⏳ Sending'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No emails yet.</td></tr>'}</tbody></table></div></div>` : ''}
   ${Cloud.on && !emailReady() ? `<div class="notice" style="margin-bottom:12px"><b>Emails are off.</b> Login emails can't be sent until you add the sender email in <a href="#/admin/settings">Settings</a> (and the Brevo key in Supabase). Until then, set a password on the team's Edit page and share it with the captain yourself.</div>` : ''}
@@ -1775,6 +1894,8 @@ function viewWcInvite(token) {
       <label>Team name *</label><input name="teamName" value="${esc(d.name)}" required maxlength="30">
       ${logoField(formLogo)}
       ${d.players.map((p, i) => playerFields('p', i, p)).join('')}
+      ${subFields(d)}
+      ${waOptInField(d)}
       <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" name="agree" required> I accept the <a href="#/info">rules</a> and confirm all players are 18+ or have a parent's permission.</label>
       <div class="row" style="margin-top:14px"><button class="btn btn-lg" type="submit">Submit Wild Card entry</button></div>
     </form></div>`;
@@ -1794,6 +1915,7 @@ function viewEditTeam(id) {
         <label>Team name *</label><input name="teamName" value="${esc(t.name)}" maxlength="30">
         ${logoField(editLogo)}
         ${t.players.map((p, i) => playerFields('p', i, p)).join('')}
+        ${subFields(t)}
         <p class="small muted">Player 1 is the captain. ${Cloud.on ? 'If you change the captain email, set or email a new password below.' : ''} Every change is written in the Activity log.</p>
         <div class="row" style="margin-top:10px"><button class="btn">Save changes</button><a class="btn ghost" href="${back}">Cancel</a></div>
       </form></div>
@@ -1908,7 +2030,32 @@ function viewResults() {
     <div class="row" style="margin-top:8px"><button class="btn green small" data-act="approveResult" data-m="${m.id}">Approve</button><button class="btn ghost small" data-act="returnResult" data-m="${m.id}">Send back to room creator</button></div></div>`).join('')}</div>`;
 }
 function approvedText(t) { return `${S.settings.name}: ${t.name} is APPROVED ✅ Team ID ${t.code || ''} · Slot ${t.slotNo || 'Wild Card'}. Watch My Team for your group and matches.`; }
-let waFilter = 'queued';
+let waFilter = 'queued', waAuto = null, waAutoLoading = false, waLogRows = null;
+// A message handed to WhatsApp also marks the group invite as sent (same as the manual Send button).
+function waMarkInvite(n) { if (n.type !== 'invite') return; const L = S.groupLinks[n.key.split('|').slice(2, 4).join('|')]; if (L && L.invites[n.teamId] !== 'joined') L.invites[n.teamId] = 'sent'; }
+// Automatic sending through Meta's WhatsApp Cloud API (supabase/whatsapp.sql). The database sends; the token never reaches the browser.
+function waAutoCard() {
+  const queued = S.notifications.filter(n => n.status === 'queued');
+  const opted = queued.filter(n => team(n.teamId)?.waOptIn);
+  let status;
+  if (!Cloud.on) status = '<span class="badge b-warn">Offline demo</span> <span class="small muted">Send automatically only marks the messages as sent here. Nothing is really sent.</span>';
+  else if (!waAuto) {
+    if (!waAutoLoading) { waAutoLoading = true; Cloud.waStatus().then(r => { waAuto = r; }, err => { waAuto = { error: err.message }; }).finally(() => { waAutoLoading = false; render(); }); }
+    status = '<span class="small muted">Checking…</span>';
+  } else if (waAuto.error) status = `<span class="badge b-bad">Not available</span> <span class="small muted">Run supabase/whatsapp.sql on the database first. (${esc(waAuto.error)})</span>`;
+  else if (!waAuto.configured) status = '<span class="badge b-warn">Not set up</span> <span class="small muted">Add <b>whatsapp_token</b> and <b>whatsapp_phone_id</b> in Supabase Vault (see WHATSAPP-SETUP.md).</span>';
+  else status = `<span class="badge b-ok">Ready</span> <span class="small muted">${waAuto.sentToday} of ${waAuto.cap} sent in the last 24 hours · ${waAuto.optedIn} captains opted in</span>`;
+  const ready = !Cloud.on || (waAuto && waAuto.configured);
+  const res = l => l.note ? `<span class="badge b-bad">Error</span> ${esc(l.note)}` : l.status ? (l.status < 300 ? '<span class="badge b-ok">Accepted</span>' : `<span class="badge b-bad">${l.status}</span>`) : '<span class="muted">Waiting…</span>';
+  return `<div class="card" style="margin-bottom:14px"><div class="row between"><h3>Automatic sending · WhatsApp Cloud API</h3>${Cloud.on ? `<button class="btn ghost small" data-act="${waLogRows ? 'waLogClose' : 'waLog'}">${waLogRows ? 'Close log' : 'Delivery log'}</button>` : ''}</div>
+    <p>${status}</p>
+    <p class="small muted">Sends queued messages only to captains who ticked the WhatsApp box when registering: <b>${opted.length} of ${queued.length}</b> queued. "Approved" messages use the Team ID template; all others use the update template. Passwords are never sent on WhatsApp; they stay in the email.</p>
+    <div class="row"><button class="btn small" data-act="waAuto" ${ready && opted.length ? '' : 'disabled'}>Send ${opted.length} automatically</button></div>
+    ${waLogRows ? `<div class="tw" style="margin-top:10px"><table><thead><tr><th>When</th><th>Team</th><th>To</th><th>Type</th><th>Meta's answer</th></tr></thead><tbody>
+      ${waLogRows.length ? waLogRows.map(l => `<tr><td class="small">${new Date(l.at).toLocaleString('en-IN')}</td><td>${tname(l.team_id)}</td><td class="small">+${esc(l.to_number)}</td><td><span class="badge">${esc(l.kind)}</span></td><td class="small">${res(l)}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nothing sent yet.</td></tr>'}
+    </tbody></table></div>` : ''}
+  </div>`;
+}
 function viewWhatsapp() {
   const st = curStage();
   const counts = s => S.notifications.filter(n => n.status === s).length;
@@ -1918,7 +2065,8 @@ function viewWhatsapp() {
   const invBadge = v => `<span class="badge ${{ joined: 'b-ok', sent: 'b-acc', failed: 'b-bad' }[v] || 'b-warn'}">${v}</span>`;
   return `${adminTabs('admin/whatsapp')}<h1>WhatsApp</h1>
   <p class="sub">Group chats stay in WhatsApp (made by you). Important updates go to each captain one by one and are also shown on their My Team page.${S.settings.notifyPaused ? ' <span class="badge b-bad">Messages paused</span>' : ''}</p>
-  <div class="notice small">Prototype: <b>Send</b> opens WhatsApp with the message ready for that captain. The live version can send automatically through the WhatsApp Business Platform (needs a Meta business account, approved templates and captain opt-in).</div>
+  ${waAutoCard()}
+  <div class="notice small"><b>Send</b> opens WhatsApp with the message ready for that captain, to send by hand. Use it for captains who did not opt in, or when automatic sending is not set up.</div>
   <h2>1. Group invite links ${st ? '· ' + st.name : ''}</h2>
   ${!groups.length ? '<p class="muted">Publish a stage first.</p>' : `<p class="small muted">Create the WhatsApp group in the app, copy its invite link, paste it here and save. Each captain in that group gets the link.</p>
   <div class="grid g2">${groups.map(g => { const L = S.groupLinks[linkKey(st, g)] || {}; const iv = L.invites || {};
@@ -1931,14 +2079,14 @@ function viewWhatsapp() {
   <div class="tabs">${['queued', 'sent', 'failed', 'all'].map(f => `<a href="#" data-act="waFilter" data-f="${f}" class="${f === waFilter ? 'on' : ''}">${f} (${f === 'all' ? S.notifications.length : counts(f)})</a>`).join('')}</div>
   ${waFilter === 'queued' && counts('queued') ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost small" data-act="waMarkAll">Mark all queued as sent (sent through a provider)</button></div>` : ''}
   ${list.length ? `<div class="tw"><table><thead><tr><th>Team</th><th>Captain</th><th>Type</th><th>Message (preview)</th><th>Status</th><th></th></tr></thead><tbody>
-  ${list.map(n => { const t = team(n.teamId); return `<tr><td>${tname(n.teamId)}</td><td class="small">${esc(t?.captainMobile || '')}</td><td><span class="badge">${esc(n.type)}</span></td><td class="small" style="white-space:pre-line;max-width:380px">${esc(n.text)}</td><td>${n.status === 'sent' ? '<span class="badge b-ok">sent</span>' : n.status === 'failed' ? '<span class="badge b-bad">failed</span>' : '<span class="badge b-warn">queued</span>'}</td>
-    <td><div class="row">${t?.captainMobile ? `<a class="btn small" target="_blank" rel="noopener" href="${waUrl(t.captainMobile, n.text)}" data-act="waSend" data-id="${n.id}">${n.status === 'sent' ? 'Resend' : 'Send'}</a>` : ''}${n.status !== 'failed' ? `<button class="btn small ghost" data-act="waFail" data-id="${n.id}">Failed</button>` : ''}</div></td></tr>`; }).join('')}
+  ${list.map(n => { const t = team(n.teamId); return `<tr><td>${tname(n.teamId)}</td><td class="small">${esc(t?.captainMobile || '')}${t?.waOptIn ? ' <span class="badge b-ok" title="Captain opted in to WhatsApp">opt-in</span>' : ''}</td><td><span class="badge">${esc(n.type)}</span></td><td class="small" style="white-space:pre-line;max-width:380px">${esc(n.text)}</td><td>${n.status === 'sent' ? '<span class="badge b-ok">sent</span>' : n.status === 'failed' ? '<span class="badge b-bad">failed</span>' : '<span class="badge b-warn">queued</span>'}</td>
+    <td><div class="row">${t?.captainMobile ? `<a class="btn small" target="_blank" rel="noopener" href="${waUrl(t.captainMobile, n.text)}" data-act="waSend" data-id="${n.id}">${n.status === 'sent' ? 'Resend' : 'Send'}</a>` : ''}${n.status === 'failed' && t?.waOptIn ? `<button class="btn small ghost" data-act="waAuto" data-id="${n.id}">Retry automatically</button>` : ''}${n.status !== 'failed' ? `<button class="btn small ghost" data-act="waFail" data-id="${n.id}">Failed</button>` : ''}</div></td></tr>`; }).join('')}
   </tbody></table></div>` : '<p class="muted">No messages here.</p>'}
   <p class="small muted">If a message fails, it is still on the team's My Team page. Follow up with the captain by phone.</p>`;
 }
 function viewComplaints() {
   const open = S.complaints.filter(c => c.status === 'open').length;
-  return `${adminTabs('admin/complaints')}<h1>Complaints</h1><p class="sub">${open} open · check the screenshot, then keep the result or fix it. Fixing updates the team's points, rank and kills straight away.</p>
+  return `${adminTabs('admin/complaints')}<div class="row between"><h1>Complaints</h1>${Cloud.on ? '<button class="btn ghost small" data-act="reloadAll">Refresh</button>' : ''}</div><p class="sub">${open} open · check the screenshot, then keep the result or fix it. Fixing updates the team's points, rank and kills straight away.</p>
   ${S.complaints.length ? S.complaints.map((c, i) => { const fm = c.matchId ? findMatch(c.matchId) : null; const r = fm?.m.results?.[c.teamId];
     return `<div class="card complaint${c.status === 'open' ? ' open' : ''}">
       <div class="cmp-shot">${c.shotData && /^data:image\/(png|jpeg|webp);base64,/.test(c.shotData) ? `<img src="${esc(c.shotData)}" alt="Screenshot from ${esc(team(c.teamId)?.name || 'team')}" data-act="viewShot">` : `<div class="noshot">No screenshot${c.shot ? '<br><span class="small">' + esc(c.shot) + ' (name only)</span>' : ''}</div>`}</div>
@@ -2016,6 +2164,7 @@ function render() {
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#/' + r.split('/')[0]));
   { const k = r.split('/')[0] || 'overview'; document.querySelectorAll('.rail a').forEach(a => a.classList.toggle('on', a.dataset.r === k));
     const reg = document.querySelector('.rail-reg'); if (reg) reg.hidden = !!S.stages.length || !S.settings.regOpen;
+    const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !hasTeam() && k !== 'my-team';
     const names = { register: 'Register', overview: 'Overview', groups: 'Group Stage', schedule: 'Matches', leaderboard: 'Standings', bracket: 'Bracket', info: 'Rules', 'my-team': 'My Team', staff: 'Staff login', registered: 'Registered', wildcard: 'Wild Card invite', match: 'Match result', room: 'Room panel' };
     const tt = document.getElementById('topTitle'); if (tt) tt.textContent = k.startsWith('admin') || session.role === 'admin' && r.startsWith('admin') ? 'Admin' : (names[k] ?? 'Tournament'); }
   const staffOnly = r.startsWith('admin') || r === 'room';
@@ -2054,7 +2203,7 @@ document.addEventListener('submit', e => {
   if (kind === 'register') return submitRegister(f);
   if (kind === 'teamlogin' && Cloud.on) {
     const btn = f.querySelector('button'); btn.disabled = true;
-    Cloud.teamLogin(String(fd.get('email')), String(fd.get('password'))).then(ok => { loginError = ok ? '' : 'Could not open your team. Try again.'; render(); }, err => { loginError = err.message; render(); });
+    Cloud.teamLogin(String(fd.get('email')), String(fd.get('password'))).then(ok => { loginError = ok ? '' : 'Could not open your team. Try again.'; if (ok) { session.myTeam = session.teamCode; save(); } render(); }, err => { loginError = err.message; render(); });
     return;
   }
   if (kind === 'forgot') {
@@ -2065,13 +2214,50 @@ document.addEventListener('submit', e => {
     Cloud.signIn(String(fd.get('email')), String(fd.get('password'))).then(r => { staffErr = ''; session.role = r; save(); location.hash = r === 'admin' ? '#/admin' : '#/room'; render(); }, err => { staffErr = err.message; render(); });
     return;
   }
-  if (kind === 'teamlogin') {
-    const t = S.teams.find(x => x.code.toLowerCase() === String(fd.get('code')).trim().toLowerCase() && x.captainMobile === String(fd.get('mobile')).replace(/\D/g, ''));
-    if (!t) { loginError = 'Team ID and captain mobile do not match.'; render(); return; }
-    loginError = ''; session.teamCode = t.code; save(); render(); return;
+  if (kind === 'teamlogin') {   // offline demo: same rules as the online login
+    const v = String(fd.get('email') || '').trim(), pw = String(fd.get('password') || ''), code = normCode(v);
+    const t = S.teams.find(x => x.status !== 'rejected' && x.status !== 'withdrawn' && (code ? x.code === code : (x.players[0]?.email || '').toLowerCase() === v.toLowerCase()));
+    const ok = t && (t.pass ? t.pass === pw : pw === t.captainMobile);   // sample teams: the captain mobile is the first password
+    if (!ok) { loginError = 'Email, Team ID or password is wrong.'; render(); return; }
+    if (!t.pass) demoSetPass(t, pw, 'email');
+    loginError = ''; session.teamCode = t.code; session.myTeam = t.code; session.mustChange = !!t.mustChange; save(); render(); return;
+  }
+  if (kind === 'teampw') {
+    const pw = String(fd.get('pw') || ''), t = S.teams.find(x => x.code === session.teamCode);
+    pwErr = pw.length < 6 || pw.length > 40 ? 'The password must be 6 to 40 characters.' : /\s/.test(pw) ? 'The password cannot contain spaces.' : pw !== String(fd.get('pw2') || '') ? 'The two passwords are not the same.' : '';
+    if (pwErr || !t) { render(); return; }
+    if (Cloud.on) { const btn = f.querySelector('button'); btn.disabled = true;
+      Cloud.changePassword(pw).then(() => { toast('Password saved'); render(); }, err => { pwErr = err.message; render(); }); return; }
+    demoSetPass(t, pw, 'team'); session.mustChange = false; log('Team set a new password', t.code + ' ' + t.name); save(); toast('Password saved'); render(); return;
+  }
+  if (kind === 'teamsquad') {
+    const t = S.teams.find(x => x.code === session.teamCode); if (!t) return;
+    const data = readTeamForm(f), squad = { name: t.name, players: data.players, subs: data.subs || [] };
+    squadDraft = squad;
+    squadErrors = t.status === 'pending' || t.status === 'waitlist' ? newTeamErrors(t, squad, []) : ['Your team is already approved. Ask for a substitute instead.'];
+    if (squadErrors.length) { render(); window.scrollTo(0, 0); return; }
+    if (Cloud.on) { const btn = f.querySelector('button'); btn.disabled = true;
+      Cloud.updateSquad({ players: squad.players, subs: squad.subs }).then(() => { squadEdit = false; squadDraft = null; toast('Players saved'); render(); }, err => { squadErrors = [err.message]; render(); }); return; }
+    t.players = squad.players; t.subs = squad.subs; t.captainMobile = squad.players[0].mobile;
+    squadEdit = false; squadDraft = null; log('Team updated its players', t.code + ' ' + t.name); save(); toast('Players saved'); render(); return;
+  }
+  if (kind === 'subreq') {
+    const t = S.teams.find(x => x.code === session.teamCode); if (!t) return;
+    const out = Number(fd.get('out')), player = readPlayer(fd, 'n0'), reason = String(fd.get('reason') || '').trim();
+    const next = { name: t.name, players: t.players.map((p, i) => i === out - 1 ? player : p), subs: (t.subs || []).filter(x => x.uid !== player.uid) };
+    subErrors = newTeamErrors(t, next, []).map(e => e.replace('Player ' + out + ':', 'New player:'));
+    if (!(out >= 1 && out <= 4)) subErrors.unshift('Choose the player who leaves');
+    if ((S.subRequests || []).filter(r => r.teamId === t.id && r.status === 'open').length >= 3) subErrors.unshift('You already have 3 open requests. Wait for the organiser.');
+    if (subErrors.length) { rerenderKeeping(f); return; }
+    if (Cloud.on) { const btn = f.querySelector('button'); btn.disabled = true;
+      Cloud.requestSub(out, player, reason).then(() => { toast('Request sent to the organiser'); render(); }, err => { subErrors = [err.message]; rerenderKeeping(f); }); return; }
+    S.subRequests.unshift({ id: Date.now(), teamId: t.id, out, player, reason, status: 'open', answer: '', at: new Date().toISOString() });
+    log('Substitute requested', `${t.code} ${t.name}: player ${out} → ${player.name}`); save(); toast('Request sent to the organiser'); render(); return;
   }
   if (kind === 'complaint') {
-    const fm = findMatch(fd.get('match')), file = fd.get('shot'), btn = f.querySelector('button'); btn.disabled = true;
+    const fm = findMatch(fd.get('match')), file = fd.get('shot'), btn = f.querySelector('button');
+    if (!file || !file.size) { toast('Please add a screenshot of the result'); return; }
+    btn.disabled = true;
     readShot(file).then(shotData => {
       if (Cloud.on) return Cloud.complain(fd.get('match'), fm.st.name + ' · Match ' + fm.m.no, String(fd.get('reason')), file?.name || '', shotData || '')
         .then(() => Cloud.refreshTeam()).then(() => { toast('Complaint sent'); render(); });
@@ -2270,13 +2456,13 @@ document.addEventListener('submit', e => {
     if (errors.length) { render(); window.scrollTo(0, 0); return; }
     if (Cloud.on) {
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Submitting…';
-      Cloud.registerWildcard(token, data).then(r => { lastRegistered = { ...r, players: [] }; formDraft = null; formLogo = null; wcFormErrors = []; delete wcCheck[token]; location.hash = '#/registered/' + r.code; },
+      Cloud.registerWildcard(token, data).then(r => { lastRegistered = { ...r, players: [] }; session.myTeam = r.code; save(); formDraft = null; formLogo = null; wcFormErrors = []; delete wcCheck[token]; location.hash = '#/registered/' + r.code; },
         err => { wcFormErrors = [err.message]; render(); window.scrollTo(0, 0); });
       return;
     }
     const inv = S.wcInvites.find(i => i.token === token);
     if (!inv || inv.status !== 'open') { wcFormErrors = ['This invite is no longer valid']; render(); return; }
-    const t = makeTeam(data, 'WC', 'invite'); t.status = 'pending';
+    const t = makeTeam(data, 'WC', 'invite'); t.status = 'pending'; demoSetPass(t, genPass(), 'email'); session.myTeam = t.code;
     inv.status = 'used'; inv.teamId = t.id; inv.usedAt = new Date().toISOString();
     log('Wild Card registered by invite', t.code + ' ' + t.name); formDraft = null; formLogo = null; wcFormErrors = []; save();
     location.hash = '#/registered/' + t.code; return;
@@ -2285,23 +2471,26 @@ document.addEventListener('submit', e => {
     const pw = String(fd.get('pw') || '').trim(), mail = !!fd.get('email'), t = team(f.dataset.id);
     if (pw && (pw.length < 6 || /\s/.test(pw))) { toast('Use 6–40 characters with no spaces'); return; }
     if (!confirmed(f, `Set a new password for ${t.name}?${mail ? '\nIt will be emailed to ' + t.players[0].email + '.' : ''}\nThe team will be signed out on every device.`)) return;
+    if (!Cloud.on) { demoSetPass(t, pw || genPass(), 'admin'); pwResult = { id: t.id, emailed: false }; log('Team password changed', t.code + ' ' + t.name); done('Password saved (demo: not emailed)'); return; }
     const btn = f.querySelector('button'); btn.disabled = true;
     Cloud.setPassword(t.id, pw, mail).then(res => { pwResult = { id: t.id, emailed: res.emailed }; toast(mail && !res.emailed ? 'Password saved, but not emailed: set up Brevo and the sender email first' : 'Password saved'); render(); },
       err => { btn.disabled = false; toast(err.message); });
     return;
   }
   if (kind === 'editteam') {
-    const t = team(f.dataset.id), data = readTeamForm(f);
-    const errors = E.validateTeam(data, allPlayers(t.id), S.teams.filter(x => x.id !== t.id && x.status !== 'rejected').map(x => x.name));
+    const t = team(f.dataset.id), data = readTeamForm(f); data.subs = data.subs || [];
+    // Only problems this edit adds block saving; a clash already in old data is shown on the Teams page instead.
+    const errors = newTeamErrors(t, data, S.teams.filter(x => x.id !== t.id && x.status !== 'rejected').map(x => x.name));
     // Teams added by CSV import may have no logo, so the admin can save without one (initials are shown instead).
     editErrors = errors;
-    if (errors.length) { render(); const f2 = document.querySelector('[data-form=editteam]'); f2.teamName.value = data.name; data.players.forEach((p, i) => ['name', 'mobile', 'email', 'uid'].forEach(k => f2['p' + i + k].value = p[k])); window.scrollTo(0, 0); return; }
+    if (errors.length) { rerenderKeeping(f); window.scrollTo(0, 0); return; }
     const changes = [];
     if (t.name !== data.name) changes.push('name');
     if (t.logo !== editLogo) changes.push('logo');
     data.players.forEach((p, i) => ['name', 'mobile', 'email', 'uid'].forEach(k => { if ((t.players[i] || {})[k] !== p[k]) changes.push('P' + (i + 1) + ' ' + k); }));
+    if (JSON.stringify(t.subs || []) !== JSON.stringify(data.subs)) changes.push('substitute');
     const emailChanged = (t.players[0] || {}).email !== data.players[0].email;
-    t.name = data.name; t.logo = editLogo; t.players = data.players; t.captainMobile = data.players[0].mobile;
+    t.name = data.name; t.logo = editLogo; t.players = data.players; t.subs = data.subs; t.captainMobile = data.players[0].mobile;
     log('Team edited', (t.code || '') + ' ' + t.name + ': ' + (changes.join(', ') || 'no changes'));
     editFor = null; save();
     toast(changes.length ? 'Saved' + (Cloud.on && emailChanged ? '. Captain email changed: send a new login from Teams.' : '') : 'No changes');
@@ -2343,7 +2532,7 @@ document.addEventListener('submit', e => {
     }
     const shots = [...f.querySelector('[name=shots]').files].map(x => x.name);
     if (!roomErr && !shots.length && !f.dataset.demo) roomErr = 'Upload at least one screenshot.';
-    if (roomErr) { render(); return; }
+    if (roomErr) { rerenderKeeping(f); return; }   // keep the positions and kills the admin typed
     const admin = session.role === 'admin';   // the admin is the approver, so their own entry is published at once
     m.results = res; m.screenshots = shots.length ? shots : ['demo-screenshot.png']; m.resultStatus = admin ? 'approved' : 'submitted';
     if (admin) csSettle(fs, g);
@@ -2398,7 +2587,7 @@ document.addEventListener('change', e => {
     const keep = readTeamForm(form);
     readLogo(el.files[0], url => {
       if (kind === 'wildcard') { wcLogo = url; wcDraft = keep; }
-      else if (kind === 'editteam') { editLogo = url; const t = team(form.dataset.id); render(); const f2 = document.querySelector('[data-form=editteam]'); f2.teamName.value = keep.name; keep.players.forEach((p, i) => ['name', 'mobile', 'email', 'uid'].forEach(k => f2['p' + i + k].value = p[k])); return; }
+      else if (kind === 'editteam') { editLogo = url; const t = team(form.dataset.id); render(); const f2 = document.querySelector('[data-form=editteam]'); f2.teamName.value = keep.name; [...keep.players.map((p, i) => ['p' + i, p]), ...(keep.subs || []).map(p => ['s0', p])].forEach(([key, p]) => ['name', 'mobile', 'email', 'uid'].forEach(k => f2[key + k] && (f2[key + k].value = p[k]))); return; }
       else { formLogo = url; formDraft = keep; }
       render();
     });
@@ -2451,7 +2640,24 @@ document.addEventListener('click', e => {
     case 'waFilter': e.preventDefault(); waFilter = el.dataset.f; render(); break;
     case 'waSend': { const n = S.notifications.find(x => x.id === el.dataset.id); n.status = 'sent'; n.sentAt = new Date().toISOString();
       if (n.type === 'invite') { const L = S.groupLinks[n.key.split('|').slice(2, 4).join('|')]; if (L && L.invites[n.teamId] !== 'joined') L.invites[n.teamId] = 'sent'; }
-      save(); setTimeout(render, 50); break; }
+      save(); toast('Marked as sent'); setTimeout(render, 50); break; }
+    case 'waAuto': {
+      const ids = el.dataset.id ? [el.dataset.id] : S.notifications.filter(n => n.status === 'queued' && team(n.teamId)?.waOptIn).map(n => n.id);
+      if (!ids.length) { toast('Nothing to send'); break; }
+      if (!el.dataset.id && !confirmed(el, `Send ${ids.length} WhatsApp message${ids.length > 1 ? 's' : ''} to captains now?`)) break;
+      const mark = id => { const n = S.notifications.find(x => x.id === id); if (n) { n.status = 'sent'; n.sentAt = new Date().toISOString(); waMarkInvite(n); } };
+      if (!Cloud.on) { ids.forEach(mark); log('WhatsApp sent automatically (demo)', ids.length + ' messages'); done(ids.length + ' marked sent (demo: nothing was really sent)'); break; }
+      el.disabled = true; el.textContent = 'Sending…';
+      Cloud.waSend(ids).then(r => {
+        const skip = new Map((r.skipped || []).map(x => [x.id, x.reason]));
+        ids.filter(id => !skip.has(id)).forEach(mark);
+        const why = [...new Set(skip.values())];
+        waAuto = null; save(); render();
+        toast(r.sent + ' sent' + (skip.size ? ' · ' + skip.size + ' skipped: ' + why.join(', ') : '') + '. Check the delivery log for Meta\'s answer.');
+      }, err => { toast(err.message); render(); });
+      break; }
+    case 'waLog': Cloud.waLog().then(rows => { waLogRows = rows || []; render(); }, err => toast(err.message)); break;
+    case 'waLogClose': waLogRows = null; render(); break;
     case 'waFail': { const n = S.notifications.find(x => x.id === el.dataset.id); n.status = 'failed';
       if (n.type === 'invite') { const L = S.groupLinks[n.key.split('|').slice(2, 4).join('|')]; if (L) L.invites[n.teamId] = 'failed'; }
       log('Message failed', team(n.teamId)?.name + ' ' + n.type); done('Marked failed'); break; }
@@ -2488,7 +2694,23 @@ document.addEventListener('click', e => {
     case 'lbOpen': lbOpen.has(el.dataset.k) ? lbOpen.delete(el.dataset.k) : lbOpen.add(el.dataset.k); render(); break;
     case 'signout': Cloud.signOut().then(() => { session.role = null; save(); location.hash = '#/staff'; render(); }); break;
     case 'role': e.preventDefault(); session.role = el.dataset.r || null; save(); location.hash = session.role === 'admin' ? '#/admin' : session.role === 'room' ? '#/room' : '#/staff'; render(); break;
-    case 'teamlogout': if (Cloud.on) { Cloud.teamLogout().then(render); break; } session.teamCode = null; done(); break;
+    case 'teamlogout': session.mustChange = false; squadEdit = false; if (Cloud.on) { Cloud.teamLogout().then(render); break; } session.teamCode = null; done(); break;
+    case 'subDecide': {
+      const r = (S.subRequests || []).find(x => String(x.id) === el.dataset.id), yes = el.dataset.v === 'yes'; if (!r) break;
+      const ans = askText(el, yes ? 'Approve this substitute? Message to the team (optional):' : 'Reject this request? Tell the team why:', yes ? 'Approved. Good luck!' : '');
+      if (ans === null) return;
+      if (Cloud.on) { el.disabled = true; Cloud.decideSub(r.id, yes, ans).then(() => { toast(yes ? 'Substitute approved' : 'Request rejected'); render(); }, err => { toast(err.message); render(); }); break; }
+      const t = team(r.teamId), old = t.players[r.out - 1];
+      if (yes) {
+        const next = { name: t.name, players: t.players.map((p, i) => i === r.out - 1 ? r.player : p), subs: (t.subs || []).filter(x => x.uid !== r.player.uid) };
+        const errs = newTeamErrors(t, next, []); if (errs.length) { toast('Cannot approve: ' + errs[0]); break; }
+        t.players = next.players; t.subs = next.subs; t.captainMobile = t.players[0].mobile;
+      }
+      r.status = yes ? 'approved' : 'rejected'; r.answer = ans; r.decidedAt = new Date().toISOString();
+      notify(t.id, 'sub', r.id, `${S.settings.name}: your substitute request (${old?.name} → ${r.player.name}) was ${yes ? 'APPROVED ✅' : 'not approved'}${ans ? ' · ' + ans : ''}`);
+      log('Substitute ' + (yes ? 'approved' : 'rejected'), `${t.code} ${t.name}: ${old?.name} → ${r.player.name}`); done(yes ? 'Substitute approved' : 'Request rejected'); break; }
+    case 'reloadAll': el.disabled = true; Cloud.loadAll().then(() => { toast('Up to date'); render(); }, err => { toast(err.message); render(); }); break;
+    case 'squadEdit': squadEdit = !squadEdit; squadDraft = null; squadErrors = []; render(); break;
     case 'checkin': if (Cloud.on && !Cloud.role) { el.disabled = true; Cloud.checkin(el.dataset.m).then(() => { toast('Checked in ✅'); render(); }, err => { toast(err.message); render(); }); break; }
     { const { m } = findMatch(el.dataset.m); if (!m.checkins.includes(el.dataset.t)) m.checkins.push(el.dataset.t); log('Checked in', team(el.dataset.t).name + ' ' + m.id); done('Checked in ✅'); break; }
     case 'demoTpl': {
@@ -2512,7 +2734,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'reset': if (confirmed(el, 'Delete ALL teams, stages and results and start empty? Registration opens again.')) { (Cloud.on ? Cloud.reset() : Promise.resolve()).then(() => { const keep = S.settings; S = fresh(); if (Cloud.on) S.settings = keep; S.settings.regOpen = true; session.teamCode = null; log('Reset everything', 'registration open'); done('Reset: registration is open'); }, err => toast(err.message)); } break;
-    case 'approve': { const t = team(el.dataset.id); if (t.status === 'rejected' && t.entry === 'SLOT') { if (usedSlots() >= S.settings.slots) { toast('No free slot'); return; } t.slotNo = freeSlotNo(); } t.status = 'approved'; t.reason = ''; notify(t.id, 'approved', '', approvedText(t)); log('Team approved', t.code + ' ' + t.name); done(); break; }
+    case 'approve': { const t = team(el.dataset.id); if (t.status === 'rejected' && t.entry === 'SLOT') { if (usedSlots() >= S.settings.slots) { toast('No free slot'); return; } t.slotNo = freeSlotNo(); } t.status = 'approved'; t.reason = ''; notify(t.id, 'approved', '', approvedText(t)); log('Team approved', t.code + ' ' + t.name); done(t.name + ' approved'); break; }
     case 'reject': { const t = team(el.dataset.id); const why = askText(el, 'Reason for rejecting ' + t.name + '?', 'Duplicate player'); if (why === null) return; t.status = 'rejected'; t.reason = why; t.slotNo = null; log('Team rejected', t.code + ' — ' + why); promoteWaitlist(); done(); break; }
     case 'approveAll': { const n = slotTeams().filter(t => t.status === 'pending').map(t => { t.status = 'approved'; notify(t.id, 'approved', '', approvedText(t)); }).length; log('Bulk approve', n + ' teams'); done(n + ' approved'); break; }
     case 'export': {
@@ -2575,7 +2797,7 @@ document.addEventListener('click', e => {
     case 'openFix': openFix = openFix === el.dataset.k ? null : el.dataset.k; render(); break;
     case 'viewShot': { const box = document.createElement('div'); box.className = 'lightbox'; box.innerHTML = '<img alt="Screenshot">'; box.firstChild.src = el.src; box.addEventListener('click', () => box.remove()); document.body.appendChild(box); break; }
     case 'resolve': { const c = S.complaints[el.dataset.i]; const ans = askText(el, 'Reply to the team:', el.dataset.v === 'kept' ? 'Result checked, no change.' : 'Result corrected.'); if (ans === null) return; c.status = el.dataset.v; c.answer = ans; log('Complaint ' + c.status, c.matchLabel); done(); break; }
-    case 'mstatus': { const { m } = findMatch(el.dataset.m); m.status = el.dataset.s; log('Match ' + el.dataset.s, m.id); done(); break; }
+    case 'mstatus': { const { m } = findMatch(el.dataset.m); m.status = el.dataset.s; log('Match ' + el.dataset.s, m.id); done('Match ' + m.no + ' is now ' + ({ checkin: 'open for check-in', room: 'room released', live: 'live', completed: 'completed' }[el.dataset.s] || el.dataset.s)); break; }
     case 'checkinAll': { const { g, m } = findMatch(el.dataset.m); m.checkins = g.teamIds.slice(); done('All teams checked in'); break; }
     case 'randomFill': {
       const { st: fs, g } = findMatch(el.dataset.m); const f = el.closest('form');
