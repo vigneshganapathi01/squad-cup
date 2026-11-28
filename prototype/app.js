@@ -1403,13 +1403,29 @@ function viewInfo() {
 }
 
 // ---------- staff ----------
-let staffErr = '';
+let staffErr = '', staffPwErr = '', staffForgotMsg = '';
+// Opened from a staff password-reset email: choose a new password (online only).
+function viewStaffNewPassword() {
+  return `<div class="card glass" style="max-width:440px;margin:auto"><h1>Set a new staff password</h1>
+    <p class="sub">You opened a password reset link. Choose a new password for your staff login. After saving, every other device is signed out.</p>
+    ${staffPwErr ? `<div class="errors">${esc(staffPwErr)}</div>` : ''}
+    <form data-form="staffpw" autocomplete="off">
+      <label>New password</label><input name="pw" type="password" minlength="8" maxlength="72" required autocomplete="new-password">
+      <label>Type it again</label><input name="pw2" type="password" minlength="8" maxlength="72" required autocomplete="new-password">
+      <p class="small muted">At least 8 characters. Don't reuse a team, Gmail or Brevo password.</p>
+      <div class="row" style="margin-top:10px"><button class="btn">Save password</button></div>
+    </form></div>`;
+}
 function viewStaff() {
   if (Cloud.on) return `<div class="card" style="max-width:420px;margin:auto"><h1>Staff login</h1>
     ${Cloud.role ? `<p>Signed in as <b>${Cloud.role === 'admin' ? 'Admin' : 'Room creator'}</b>.</p><div class="row"><a class="btn" href="#/${Cloud.role === 'admin' ? 'admin' : 'room'}">Open dashboard</a><button class="btn ghost" data-act="signout">Sign out</button></div>` : `
     ${staffErr ? `<div class="errors">${esc(staffErr)}</div>` : ''}
     <form data-form="stafflogin"><label>Email</label><input name="email" type="email" required autocomplete="username"><label>Password</label><input name="password" type="password" required autocomplete="current-password">
-    <div class="row" style="margin-top:12px"><button class="btn">Sign in</button></div></form>`}</div>`;
+    <div class="row" style="margin-top:12px"><button class="btn">Sign in</button></div></form>
+    <details style="margin-top:14px"${staffForgotMsg ? ' open' : ''}><summary class="small">Forgot password?</summary>
+      <form data-form="staffforgot" style="margin-top:8px"><label>Staff email</label><input name="email" type="email" required autocomplete="username">
+        <div class="row" style="margin-top:10px"><button class="btn ghost small">Email me a reset link</button></div></form>
+      ${staffForgotMsg ? `<p class="small" style="margin-top:8px">${esc(staffForgotMsg)}</p>` : ''}</details>`}</div>`;
   return `<div class="card" style="max-width:460px;margin:auto"><h1>Staff</h1><p class="sub">Prototype: pick a role. The real version uses a staff login.</p>
   <div class="row"><button class="btn" data-act="role" data-r="admin">Enter as Admin</button><button class="btn ghost" data-act="role" data-r="room">Enter as Room creator</button></div>
   ${session.role ? `<p class="small muted" style="margin-top:12px">Signed in as ${session.role}. <a href="#" data-act="role" data-r="">Sign out</a></p>` : ''}</div>`;
@@ -2167,6 +2183,7 @@ function render() {
     const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !hasTeam() && k !== 'my-team';
     const names = { register: 'Register', overview: 'Overview', groups: 'Group Stage', schedule: 'Matches', leaderboard: 'Standings', bracket: 'Bracket', info: 'Rules', 'my-team': 'My Team', staff: 'Staff login', registered: 'Registered', wildcard: 'Wild Card invite', match: 'Match result', room: 'Room panel' };
     const tt = document.getElementById('topTitle'); if (tt) tt.textContent = k.startsWith('admin') || session.role === 'admin' && r.startsWith('admin') ? 'Admin' : (names[k] ?? 'Tournament'); }
+  if (Cloud.on && Cloud.recovery) { app.innerHTML = viewStaffNewPassword(); return; }
   const staffOnly = r.startsWith('admin') || r === 'room';
   if (staffOnly && !session.role) { app.innerHTML = viewStaff(); return; }
   if (r.startsWith('admin') && session.role !== 'admin') { app.innerHTML = `<p>Admins only.</p>${viewStaff()}`; return; }
@@ -2208,6 +2225,22 @@ document.addEventListener('submit', e => {
   }
   if (kind === 'forgot') {
     Cloud.resetPassword(String(fd.get('email'))).then(m => { resetMsg = m; render(); }, err => { resetMsg = err.message; render(); });
+    return;
+  }
+  if (kind === 'staffpw') {
+    const pw = String(fd.get('pw') || '');
+    staffPwErr = pw.length < 8 || pw.length > 72 ? 'Use 8 to 72 characters.' : pw !== String(fd.get('pw2') || '') ? 'The two passwords are not the same.' : '';
+    if (staffPwErr) { render(); return; }
+    f.querySelector('button').disabled = true;
+    Cloud.staffNewPassword(pw).then(r => { staffPwErr = ''; session.role = r; save();
+      history.replaceState(null, '', location.pathname + '#/' + (r === 'admin' ? 'admin' : r === 'room' ? 'room' : 'staff'));
+      toast('Password saved. Other devices are signed out.'); render(); }, err => { staffPwErr = err.message; render(); });
+    return;
+  }
+  if (kind === 'staffforgot') {
+    f.querySelector('button').disabled = true;
+    Cloud.staffForgot(String(fd.get('email') || '')).then(() => { staffForgotMsg = 'If this email is a staff login, a reset link is on its way. Check spam too.'; render(); },
+      err => { staffForgotMsg = err.message; render(); });
     return;
   }
   if (kind === 'stafflogin') {

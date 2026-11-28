@@ -5,6 +5,10 @@ const Cloud = (() => {
   const cfg = window.SQUAD_CONFIG || {};
   const on = !!(cfg.supabaseUrl && cfg.supabaseKey && window.supabase);
   const sb = on ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey) : null;
+  // Staff password reset: Supabase sends the person back with "#…type=recovery" and signs them in for one hour.
+  // While that is true the site shows only the "set a new password" screen.
+  let recovery = on && /type=recovery/.test(location.hash);
+  if (on) sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY' && !recovery) { recovery = true; if (window.render) window.render(); } });
   let role = null, snap = emptySnap(), queue = Promise.resolve(), reloadTimer = null, busy = 0, hasSubs = false;   // hasSubs: the database has team-accounts.sql
 
   function emptySnap() { return { settings: '', teams: {}, stages: {}, matches: {}, rooms: {}, checkins: new Set(), complaints: {}, notes: {}, links: {}, invites: {} }; }
@@ -244,6 +248,18 @@ const Cloud = (() => {
     return sb.storage.from('ads').getPublicUrl(path).data.publicUrl;
   }
   async function removeAd(url) { const path = String(url).split('/storage/v1/object/public/ads/')[1]; if (path) await sb.storage.from('ads').remove([decodeURIComponent(path)]); }
+  // Save the new staff password, then sign out every other device (old sessions and any copied reset link stop working).
+  async function staffNewPassword(pw) {
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) throw new Error(error.message);
+    await sb.auth.signOut({ scope: 'others' }).catch(() => {});
+    recovery = false; await loadRole(); await loadAll(); return role;
+  }
+  // "Forgot password?" on the staff login: Supabase emails a reset link that comes back to this site.
+  async function staffForgot(email) {
+    const { error } = await sb.auth.resetPasswordForEmail(String(email).trim(), { redirectTo: location.origin + location.pathname });
+    if (error) throw new Error(error.message);
+  }
   const accessToken = async () => on ? (await sb.auth.getSession()).data.session?.access_token || null : null;
-  return { on, accessToken, uploadAd, removeAd, init, sync, loadAll, register, teamLogin, teamLogout, resetPassword, sendLogins, emailLog, waStatus, waSend, waLog, changePassword, updateSquad, requestSub, decideSub, teamPasswords, setPassword, get passwords() { return passwords; }, wcInviteInfo, registerWildcard, sendWcInvite, refreshTeam, checkin, complain, reset, signIn, signOut, get role() { return role; } };
+  return { on, get recovery() { return recovery; }, staffNewPassword, staffForgot, accessToken, uploadAd, removeAd, init, sync, loadAll, register, teamLogin, teamLogout, resetPassword, sendLogins, emailLog, waStatus, waSend, waLog, changePassword, updateSquad, requestSub, decideSub, teamPasswords, setPassword, get passwords() { return passwords; }, wcInviteInfo, registerWildcard, sendWcInvite, refreshTeam, checkin, complain, reset, signIn, signOut, get role() { return role; } };
 })();
