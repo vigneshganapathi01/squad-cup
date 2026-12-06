@@ -171,3 +171,81 @@
     decorate();
   });
 })();
+
+// UI only: phone app layout (≤700px, styled in app.css "Phone app layout").
+// Reads the page that app.js already drew; never changes data or actions.
+//  - html[data-mr] = current section, so the phone CSS can style each page
+//  - .m-bar in the header: logo, tournament name and its state (copied from the hero)
+//  - bottom bar "More" button + sheet with the sections that don't fit (copies of the rail links)
+//  - schedule: a day heading over the first match of each day; standings: compact rows
+(function () {
+  var MORE = ['bracket', 'info', 'my-team', 'register', 'staff'];
+  var DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
+  function route() { var h = location.hash.replace(/^#\/?/, ''); return h.split(/[/?]/)[0] || 'overview'; }
+  function setMore(on) { document.documentElement.classList.toggle('m-more', !!on); var b = document.querySelector('.rail-more'); if (b) b.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+  function bar() {
+    var top = document.querySelector('.frame>.top'); if (!top) return;
+    var mb = top.querySelector('.m-bar');
+    if (!mb) { mb = document.createElement('a'); mb.className = 'm-bar'; mb.href = '#/overview'; mb.innerHTML = '<span class="m-logo"></span><span class="m-t"><b></b><span></span></span>'; top.insertBefore(mb, top.firstChild); }
+    var img = document.querySelector('#app .th-logo img'), lg = mb.querySelector('.m-logo');
+    var want = img ? img.getAttribute('src') : '';
+    if (lg.getAttribute('data-src') !== want) {
+      lg.setAttribute('data-src', want); lg.innerHTML = '';
+      if (img) { var i = document.createElement('img'); i.src = want; i.alt = ''; lg.appendChild(i); }
+      else { var m = document.querySelector('.top .sc-mark'); if (m) lg.appendChild(m.cloneNode(true)); }
+    }
+    var nm = (typeof S !== 'undefined' && S && S.settings && S.settings.name) || (document.getElementById('brandName') || {}).textContent || '';
+    mb.querySelector('b').textContent = nm; mb.setAttribute('aria-label', nm + ' · overview');
+    var bd = document.querySelector('#app .th-meta .badge'), st = mb.querySelector('.m-t>span');
+    if (bd) { st.textContent = bd.textContent.replace(/^[\s●•]+/, ''); st.className = bd.classList.contains('b-bad') ? 'live' : bd.classList.contains('b-ok') ? 'ok' : ''; }
+    var sf = top.querySelector('.staff'); if (sf) sf.setAttribute('aria-label', 'Staff login');
+  }
+  function more(k) {
+    var rail = document.querySelector('.frame>.rail'); if (!rail) return;
+    var btn = rail.querySelector('.rail-more');
+    if (!btn) {
+      btn = document.createElement('button'); btn.type = 'button'; btn.className = 'rail-more';
+      btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+      btn.innerHTML = DOTS + '<span class="rail-lbl">More</span>';
+      btn.addEventListener('click', function () { setMore(!document.documentElement.classList.contains('m-more')); });
+      rail.appendChild(btn);
+      var dim = document.createElement('div'); dim.className = 'm-dim'; dim.addEventListener('click', function () { setMore(false); });
+      var sh = document.createElement('nav'); sh.className = 'm-sheet'; sh.setAttribute('aria-label', 'More sections');
+      document.body.appendChild(dim); document.body.appendChild(sh);
+    }
+    var sheet = document.querySelector('.m-sheet'); sheet.innerHTML = '<h4>More</h4>';
+    MORE.forEach(function (r) {
+      var a = rail.querySelector('a[data-r="' + r + '"]'); if (!a || a.hidden) return;
+      var c = a.cloneNode(true); c.removeAttribute('class'); c.classList.toggle('on', r === k); sheet.appendChild(c);
+    });
+    btn.classList.toggle('on', MORE.indexOf(k) > -1 && !(k === 'register' && !rail.querySelector('.rail-reg[hidden]')));
+  }
+  function pages(k) {
+    if (k === 'schedule') {
+      var prev = null;
+      document.querySelectorAll('#app .page-body .tw tbody tr').forEach(function (tr) {
+        var td = tr.children; if (td.length < 6) return;
+        var d = td[0].textContent.trim(), g = td[2].textContent.trim(), key = d + '|' + g;
+        tr.classList.toggle('m-newday', key !== prev);
+        if (key !== prev) tr.setAttribute('data-day', d + (g ? '  ·  ' + (/^[A-Z] vs [A-Z]$/i.test(g) ? 'Groups ' : '') + g : ''));
+        tr.classList.toggle('m-live', !!tr.querySelector('.badge.b-bad'));
+        prev = key;
+      });
+    }
+    document.querySelectorAll('#app .card.lb table').forEach(function (t) {
+      var r = t.querySelector('tbody tr'); t.classList.toggle('m-std', !!r && r.children.length === 6 && !!r.querySelector('td.rk'));
+    });
+  }
+  function run() {
+    var k = route();
+    document.documentElement.setAttribute('data-mr', k);
+    try { bar(); more(k); pages(k); } catch (e) {}
+  }
+  window.addEventListener('hashchange', function () { setMore(false); setTimeout(run, 0); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setMore(false); });
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app'), t;
+    if (app) new MutationObserver(function () { clearTimeout(t); t = setTimeout(run, 0); }).observe(app, { childList: true, subtree: true });
+    run();
+  });
+})();
