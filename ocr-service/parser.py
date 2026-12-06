@@ -140,6 +140,29 @@ def _row_players(tokens: list[dict], ah: float) -> list[dict]:
                 after_digits = b["t"][m.start() + len(m.group(1) or ""):]   # "Eliminations…" and anything after it
                 b = {**b, "t": digits + after_digits, "b": [cut, y0, x1, y1]}
             kills = _kills(b["t"])
+            # The kills digit was read as its own small box just left of "Eliminations" and ended up at the end of
+            # the name ("NKG.Vimal!" + "0" + "Eliminations"): it is the kills, not part of the name. (Dec 2026 test set)
+            if kills is None and len(name_parts) >= 2:
+                last = name_parts[-1]
+                lone = re.fullmatch(r"\s*([0-9OoIl|]{1,2})\s*", last["t"])
+                # never a name's own number like "SALLU 09": kills are shown without a leading zero
+                if lone and not (len(lone.group(1)) == 2 and lone.group(1)[0] in "0Oo") and b["b"][0] - last["b"][2] < ah * 1.5:
+                    try:
+                        kills = int(lone.group(1).translate(DIGIT_FIX))
+                        name_parts = name_parts[:-1]
+                    except ValueError:
+                        pass
+            # The same kills digit read twice: once in the "N Eliminations" box and once as a lone box at the end of
+            # the name ("MBG.KENJO18" + "2" + "2 Eliminations"): drop the copy from the name.
+            elif kills is not None and len(name_parts) >= 2:
+                last = name_parts[-1]
+                lone = re.fullmatch(r"\s*([0-9OoIl|]{1,2})\s*", last["t"])
+                if lone and not (len(lone.group(1)) == 2 and lone.group(1)[0] in "0Oo") and b["b"][0] - last["b"][2] < ah * 1.5:
+                    try:
+                        if int(lone.group(1).translate(DIGIT_FIX)) == kills:
+                            name_parts = name_parts[:-1]
+                    except ValueError:
+                        pass
             parts = [p for p in name_parts if not (p["s"] < 0.45 and len(p["t"].strip()) <= 2 and not CJK.search(p["t"]))]   # icons read as junk
             text = _clean(" ".join(p["t"] for p in parts))
             if parts or kills is not None:

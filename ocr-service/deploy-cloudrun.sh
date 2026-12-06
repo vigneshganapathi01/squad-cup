@@ -6,6 +6,7 @@
 # - Sleeps when idle (min instances 0): costs nothing while unused; the first upload after a quiet spell waits ~30-60 s.
 # - Only the live site may call it (CORS), and every request must carry a signed-in staff member's Supabase token
 #   (checked by app.py against the live database). Anyone else gets 401.
+# - gen2 is required: in Cloud Run's default (gen1) sandbox the OCR engine crashes on every image (SIGFPE in oneDNN, Dec 2026).
 # - The Supabase "anon" key is the public key already in prototype/config.js; it is not a secret.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -27,6 +28,7 @@ gcloud run deploy "$SERVICE" \
   --cpu 2 --memory 4Gi \
   --min-instances 0 --max-instances 2 --concurrency 1 \
   --timeout 300 --cpu-boost \
+  --execution-environment gen2 \
   --allow-unauthenticated --quiet \
   --set-env-vars "SUPABASE_URL=${SUPABASE_URL},SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY},OCR_ALLOW_ORIGINS=${SITE}"
 
