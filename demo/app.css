@@ -2720,3 +2720,189 @@ body.is-admin .admin-main .tw :is(th,td){padding-left:9px!important;padding-righ
 body.is-admin .admin-main .tw :is(th,td):first-child{padding-left:14px!important}
 body.is-admin .admin-main .tw td:last-child>.row{flex-direction:column;align-items:stretch;gap:5px}
 body.is-admin .admin-main .tw td:last-child>.row .btn{justify-content:center;text-align:center}
+
+/* ===================================================================================================================
+   REVAMP (ui-work, Dec 2026): card system inspired by the "Esports Analytics and Statistic Website" Behance shots.
+   Charcoal cards with a lighter header band, square-bullet labels, separate row bars, compact stat tiles,
+   spotlight glow on hover, faint honeycomb texture. Violet stays the main colour. CSS only, no logic changes.
+   =================================================================================================================== */
+:root{--be-card:linear-gradient(180deg,#1d2029 0%,#16181f 100%);--be-head:#232734;--be-line:rgba(255,255,255,.06);--be-row:#1b1e27;--be-row-h:#232737;
+  --be-hex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='48' viewBox='0 0 28 48'%3E%3Cpath d='M14 0l14 8v16l-14 8L0 24V8zM14 32l14 8v16M14 32L0 40v16' fill='none' stroke='%23ffffff' stroke-opacity='.045' stroke-width='1'/%3E%3C/svg%3E")}
+
+/* 1. cards: charcoal, thin line, top sheen; spotlight on hover */
+html body #app :is(.card,.groupcard,.kcard,.mcard:not(.is-live),.prize-card,.rm-card,.ov-card){background:var(--be-card)!important;border:1px solid var(--be-line)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)!important}
+html body #app :is(.mcard,.groupcard,.kcard,.card.lb,.ov-card,.prize-card){transition:transform .35s var(--ease-out),box-shadow .35s var(--ease-out),border-color .35s!important}
+html body #app :is(.mcard,.groupcard,.kcard,.ov-card,.prize-card):hover{transform:translateY(-3px);border-color:rgba(var(--acc-rgb),.35)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 18px 36px -18px rgba(var(--acc-rgb),.55)!important}
+html body #app :is(.mcard:not(.is-live),.groupcard,.kcard,.ov-card):hover{background:radial-gradient(120% 90% at 0 0,rgba(var(--acc-rgb),.16),transparent 55%),var(--be-card)!important}
+body.is-admin .kgrid>.kcard:hover{background:radial-gradient(120% 90% at 0 0,rgba(var(--acc-rgb),.2),transparent 55%),var(--be-card)!important}
+
+/* 2. header band: the card title sits on a lighter strip with a square bullet ("■ HEAD TO HEAD") */
+html body #app .card>h3:first-child,html body #app .card>.row.between:first-child,html body #app .groupcard>h3:first-child{
+  margin:-20px -20px 14px!important;padding:12px 20px!important;background:var(--be-head);border-bottom:1px solid var(--be-line)}
+html body #app .card>.row.between:first-child h3{margin:0!important}
+html body #app :is(.card,.groupcard) h3::before,html body #app .card>.row.between:first-child h3::before{width:7px!important;height:7px!important;border-radius:0!important;background:var(--accent)!important;
+  box-shadow:0 0 8px rgba(var(--acc-rgb),.7);flex:none}
+html body #app :is(.card,.groupcard) h3{font-size:13px!important;letter-spacing:.12em!important}
+
+/* 3. section titles: short accent bar above instead of the side bar */
+html body #app h2{flex-direction:column;align-items:flex-start!important;gap:10px!important}
+html body #app h2::before{width:34px!important;height:3px!important;border-radius:0!important;background:var(--accent)!important;box-shadow:0 0 10px rgba(var(--acc-rgb),.6)}
+html body #app h2 .dot-live{position:absolute;margin-left:-14px;margin-top:22px}
+html body #app h2:has(.dot-live){position:relative;padding-left:14px}
+html body #app h2:has(.dot-live)::before{margin-left:-14px}
+
+/* 4. tables on desktop: each row a separate bar with a small gap (match history look) */
+@media(min-width:701px){
+  html body #app .tw{background:none!important;border:0!important;box-shadow:none!important;overflow-x:auto}
+  html body #app .tw table{border-collapse:separate!important;border-spacing:0 4px!important}
+  html body #app .tw thead th{background:none!important;border:0!important;padding-top:6px!important;padding-bottom:6px!important;color:#7d8296!important;font-size:11px!important}
+  html body #app .tw tbody td{background-color:var(--be-row);border-top:1px solid var(--be-line)!important;border-bottom:1px solid var(--be-line)!important}
+  html body #app .tw tbody td:first-child{border-left:1px solid var(--be-line)!important}
+  html body #app .tw tbody td:last-child{border-right:1px solid var(--be-line)!important}
+  html body #app .tw tbody tr:hover>td{background-color:var(--be-row-h)}
+  html body #app .tw tbody tr.q>td{background-color:#1f2130}
+}
+
+/* 5. stat tiles: label on top, number under it */
+html body #app .th-stats>div:not(.th-cd){background:var(--be-card)!important;border:1px solid var(--be-line)!important}
+html body #app .th-stats>div:first-child{background:linear-gradient(100deg,#9c6b1e,#d9a95a 25%,#f2d79c 55%,#e6bd6e 80%,#c99642)!important}
+html body #app .th-stats>div:not(.th-cd):not(:first-child){transition:transform .35s var(--ease-out),border-color .35s,box-shadow .35s}
+html body #app .th-stats>div:not(.th-cd):not(:first-child):hover{transform:translateY(-3px);border-color:rgba(var(--acc-rgb),.35)!important;box-shadow:0 16px 30px -16px rgba(var(--acc-rgb),.55)}
+
+/* 6. honeycomb texture in the hero and the staff banner */
+html body #app .th::after,body.is-admin .dash-head .hx{content:none}
+html body #app .th{background-image:var(--be-hex)!important;background-size:28px 48px!important}
+body.is-admin #app .dash-head{background-image:var(--be-hex),radial-gradient(60% 130% at 40% 50%,rgba(255,140,40,.16),transparent 70%),linear-gradient(90deg,#15172a 0%,#1d2034 50%,#15172a 100%)!important;
+  background-size:28px 48px,auto,auto!important}
+
+/* 7. pill tags (status, WC): compact rounded-rect chips like "MIRAGE" / "PICK" */
+html body #app td .badge,html body #app .mcard .badge{border-radius:3px!important;padding:3px 8px!important;font-size:10.5px!important;letter-spacing:.08em!important}
+html body #app .badge.b-ok{background:rgba(180,255,0,.14)!important;color:#c6ff4d!important;border-color:transparent!important}
+
+/* ===== REVAMP 2 (from the marked Behance shot): edge glow, faint background art, streaked row bars, compact match card ===== */
+:root{--be-glow:radial-gradient(280px 130px at 0 0,rgba(var(--acc-rgb),.16),transparent 70%)}
+/* 1. edge glow: light bleeding from the top-left corner of the header bar, card header bands and cards */
+html body .frame>.top{background:radial-gradient(460px 170px at 0 0,rgba(var(--acc-rgb),.42),rgba(var(--acc-rgb),.08) 55%,transparent 75%),rgba(24,26,37,.9)!important}
+html body #app :is(.card,.groupcard,.kcard,.mcard:not(.is-live),.prize-card,.ov-card){background:var(--be-glow),var(--be-card)!important}
+html body #app .card>h3:first-child,html body #app .card>.row.between:first-child,html body #app .groupcard>h3:first-child{
+  background:radial-gradient(240px 90px at 0 0,rgba(var(--acc-rgb),.34),transparent 70%),var(--be-head)!important}
+body.is-admin .side{background:radial-gradient(260px 160px at 0 0,rgba(var(--acc-rgb),.22),transparent 70%),var(--be-card)!important}
+
+/* 2. faint artwork behind the page heading (about 10%, fading out) */
+html body #app .page-body,body.is-admin .admin-main{position:relative;isolation:isolate}
+html body #app .page-body::before,body.is-admin .admin-main::before{content:"";position:absolute;z-index:-1;pointer-events:none;top:-40px;right:-10px;width:min(760px,70%);height:340px;
+  background:url(art/ff-key.jpg) center 25%/cover no-repeat;opacity:.11;filter:saturate(.6);
+  -webkit-mask-image:radial-gradient(75% 85% at 70% 30%,#000 30%,transparent 75%);mask-image:radial-gradient(75% 85% at 70% 30%,#000 30%,transparent 75%)}
+
+/* 3. row bars (desktop tables): diagonal light streaks on the left, rows lift on hover, live row highlighted */
+@media(min-width:701px){
+  html body #app .tw tbody td:first-child{background-image:linear-gradient(90deg,rgba(255,255,255,.07),transparent 85%),repeating-linear-gradient(115deg,rgba(255,255,255,.06) 0 2px,transparent 2px 9px)}
+  html body #app .tw tbody tr{transition:transform .3s var(--ease-out),filter .3s var(--ease-out)!important}
+  html body #app .tw tbody tr:hover{transform:scale(1.008);filter:drop-shadow(0 12px 18px rgba(0,0,0,.45))}
+  html body #app .tw tbody tr:hover>td{background-color:#262a3a!important;border-color:rgba(var(--acc-rgb),.22)!important}
+  html body #app .tw tbody tr:has(.badge.b-bad)>td{background-color:#252838}
+  html body #app .tw tbody tr:has(.badge.b-bad)>td:first-child{box-shadow:inset 3px 0 0 #ff4655}
+}
+@media (prefers-reduced-motion: reduce){html body #app .tw tbody tr:hover{transform:none}}
+
+/* 4. compact match card: header row, main line, divider, footer row; time in the accent colour */
+html body #app .mcard>.row.between:first-child{padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--be-line)}
+html body #app .mcard .mtitle{font-size:17px!important;letter-spacing:.05em}
+html body #app .mcard .mtitle+.small.muted{color:#c9c2ff!important;font-family:var(--num)!important;letter-spacing:.04em;margin-top:2px}
+html body #app .mcard .avs{margin-top:12px!important;padding-top:12px;border-top:1px solid var(--be-line)}
+html body #app .mcard .badge:not(.b-bad):not(.b-ok){background:rgba(255,255,255,.08)!important;color:#c9ccdb!important;border-color:transparent!important}
+/* group cards have no padding: their header band sits flush, no negative margin */
+html body #app .groupcard>h3:first-child{margin:0 0 6px!important;padding:12px 16px!important}
+
+/* ===== REVAMP 3: hero edge glow, stacked circle team logos, roomier group cards ===== */
+/* hero card: violet light from the top-left corner and a faint edge line */
+html body #app .th{background-image:radial-gradient(520px 220px at 0 0,rgba(var(--acc-rgb),.38),rgba(var(--acc-rgb),.08) 55%,transparent 75%),
+  radial-gradient(380px 160px at 100% 100%,rgba(var(--acc-rgb),.14),transparent 70%),var(--be-hex)!important;background-size:auto,auto,28px 48px!important;
+  box-shadow:inset 1px 1px 0 rgba(var(--acc-rgb),.45),inset 0 0 0 1px rgba(255,255,255,.05)!important}
+
+/* team logos as small overlapping circles (match cards, live card, hero) */
+html body #app :is(.avs,.th-avs){display:flex!important;align-items:center;flex-wrap:nowrap!important;gap:0!important;padding-left:8px}
+html body #app :is(.avs,.th-avs)>.av{width:28px!important;height:28px!important;border-radius:50%!important;margin-left:-8px!important;flex:none;
+  clip-path:none!important;background:radial-gradient(circle at 35% 30%,#2e3244,#191b25)!important;
+  box-shadow:0 0 0 2px #181a22,inset 0 0 0 1.5px var(--tc,#8b7bff)!important;display:grid!important;place-items:center;overflow:hidden;
+  transition:transform .25s var(--ease-out),margin .25s var(--ease-out);position:relative}
+html body #app :is(.avs,.th-avs)>.av svg{width:16px!important;height:16px!important;color:var(--tc)!important;fill:currentColor}
+html body #app :is(.avs,.th-avs)>.av.av-letter b{color:var(--tc)!important;font-size:13px!important;line-height:1}
+html body #app :is(.avs,.th-avs)>.av:hover{transform:translateY(-3px);z-index:2}
+html body #app :is(.avs,.th-avs)>:is(.small,em){margin-left:-8px;height:28px;min-width:28px;padding:0 7px;border-radius:14px;display:grid;place-items:center;
+  background:#2a2d3d;box-shadow:0 0 0 2px #181a22;color:#c9c2ff!important;font-size:11px!important;font-style:normal;font-family:var(--num)}
+html body #app .mcard.is-live :is(.avs)>.av,html body #app .mcard.is-live .avs>.small{box-shadow:0 0 0 2px rgba(20,18,30,.9),inset 0 0 0 1.5px var(--tc,#8b7bff)!important}
+
+/* group cards: fill the row (3 groups in 3 columns, not 4), more breathing room */
+html body #app .grid.g4:has(>.groupcard){grid-template-columns:repeat(auto-fit,minmax(300px,1fr))!important;gap:22px!important}
+html body #app .groupcard ol{padding:12px 18px 16px!important}
+html body #app .groupcard>h3:first-child{padding:13px 18px!important}
+html body #app :is(.avs,.th-avs)>.av{width:30px!important;height:30px!important}
+html body #app :is(.avs,.th-avs)>.av svg{width:18px!important;height:18px!important}
+html body #app :is(.avs,.th-avs)>:is(.small,em){height:30px;min-width:30px}
+html body #app .th-avs{margin-left:6px}
+/* group rows: room between name, WC tag, stripes and the edge */
+html body #app .groupcard li{padding:6px 70px 6px 8px!important;min-height:40px}
+html body #app .groupcard li::before{margin-right:12px!important}
+html body #app .groupcard li .tn{gap:14px!important}
+html body #app .groupcard li .tn .b-wc{margin-left:auto!important}
+html body #app .groupcard li .av::after{-webkit-mask-position:0 0,calc(100% - 24px) 50%!important;mask-position:0 0,calc(100% - 24px) 50%!important}
+html body #app .groupcard li .av::before{background:linear-gradient(90deg,rgba(255,255,255,.14) 0,rgba(255,255,255,.14) calc(100% - 72px),rgba(var(--acc-rgb),.95) calc(100% - 48px))!important}
+html body #app .groupcard li:hover .av::before{background:linear-gradient(90deg,rgba(var(--acc-rgb),.6),rgba(var(--acc-rgb),.95))!important}
+/* keep earlier decisions: no logo stack beside the title, white emblems */
+html body #app .th-avs{display:none!important}
+html body #app .avs>.av svg{color:#fff!important}
+
+/* ===== Hero padding + logo stack on the info line ===== */
+html body #app .th-in{padding:26px 30px 6px!important}
+html body #app .th-stats{margin:22px 30px 16px!important}
+html body #app .ptabs{margin:8px 30px 12px!important}
+html body #app .th-meta{align-items:center!important}
+html body #app .th-meta .th-avs{display:flex!important;margin-left:6px;padding-left:14px;border-left:1px solid rgba(255,255,255,.12)}
+html body #app .th-meta .th-avs>.av{width:24px!important;height:24px!important;margin-left:-7px!important}
+html body #app .th-meta .th-avs>.av svg{width:14px!important;height:14px!important}
+html body #app .th-meta .th-avs>em{height:24px;min-width:24px;margin-left:-7px;font-size:10.5px!important}
+@media(max-width:700px){html body #app .th-in{padding:18px 16px 4px!important}html body #app .th-stats,html body #app .ptabs{margin-left:16px!important;margin-right:16px!important}
+  html body #app .th-meta .th-avs{border-left:0;padding-left:8px;margin-left:0}}
+
+/* ===== TEMP theme lab button + panel (public site only) ===== */
+.tl-btn{position:fixed;z-index:60;right:22px;bottom:64px;display:flex;align-items:center;gap:8px;height:38px;padding:0 14px 0 10px;border:0;cursor:pointer;
+  font:500 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:#fff;background:#1d2030;box-shadow:0 10px 26px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.1);
+  clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.tl-btn i{width:18px;height:18px;border-radius:50%;background:conic-gradient(#ff4655,#f5b81c,#39e04a,#1fd1b4,#4ea1ff,#7160fc,#ff4fd8,#ff4655);box-shadow:0 0 0 2px #1d2030,0 0 0 3px var(--accent)}
+.tl-btn:hover{background:#262a3c}
+.tl-pan{position:fixed;z-index:61;right:22px;bottom:110px;width:290px;padding:16px;background:linear-gradient(180deg,#20232f,#171920);color:#e6e8f2;
+  box-shadow:0 24px 50px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.08);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);font:400 13px/1.3 var(--num)}
+.tl-pan[hidden]{display:none}
+.tl-h{display:flex;flex-direction:column;gap:2px;margin-bottom:12px}.tl-h b{font:500 14px var(--display);letter-spacing:.1em;text-transform:uppercase}.tl-h span{font-size:11px;color:#8a8fa2}
+.tl-sw{height:26px;margin-bottom:12px;clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.tl-pan label{display:block;margin-bottom:12px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#b7bacb}
+.tl-pan output{float:right;font-family:var(--num);color:#fff}
+.tl-pan input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:12px;margin-top:7px;border-radius:6px;outline:0;cursor:pointer}
+.tl-pan .tl-hue{background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+.tl-pan input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.5)}
+.tl-pan input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(0,0,0,.45)}
+.tl-pan input[type=range]:focus-visible{box-shadow:0 0 0 2px #fff}
+.tl-pre{display:flex;gap:8px;margin:4px 0 12px}.tl-pre button{width:28px;height:28px;border:0;border-radius:50%;cursor:pointer;box-shadow:inset 0 0 0 2px rgba(255,255,255,.18)}
+.tl-pre button:hover{transform:scale(1.12)}
+.tl-out{display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(0,0,0,.3);margin-bottom:10px}.tl-out code{flex:1;font-size:12px;color:#c9ccdb}
+.tl-pan [data-a]{border:0;cursor:pointer;padding:7px 10px;font:500 11px var(--display);letter-spacing:.08em;text-transform:uppercase;color:#fff;background:rgba(255,255,255,.1)}
+.tl-pan [data-a]:hover{background:var(--accent);color:var(--accent-ink)}
+.tl-act{display:flex;justify-content:flex-end}
+body.is-admin .tl-btn,body.is-admin .tl-pan{display:none!important}
+@media(max-width:700px){.tl-btn{right:12px;bottom:84px}.tl-pan{right:12px;left:12px;width:auto;bottom:130px}}
+/* theme lab slider tracks (a global input style was painting over them) */
+.tl-pan input[type=range]{background:var(--trk,#333)!important;border:0!important;padding:0!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)!important}
+.tl-pan input.tl-hue{--trk:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+/* phone: stat strip keeps the card's side padding (still swipes) */
+@media(max-width:700px){
+  html[data-mr="overview"] body #app .th .th-stats{margin:14px 0 0!important;padding:0 16px 4px!important;scroll-padding-left:16px}
+  .tl-btn{bottom:auto;top:76px;right:12px;height:32px;padding:0 10px 0 8px;font-size:11px}
+  .tl-pan{bottom:auto;top:116px}
+}
+@media(max-width:700px){
+  .tl-btn{top:auto!important;bottom:84px!important;right:auto!important;left:12px;width:40px;height:40px!important;padding:0!important;justify-content:center;font-size:0!important;gap:0;border-radius:50%;clip-path:none}
+  .tl-btn i{width:22px;height:22px}
+  .tl-pan{top:auto!important;bottom:134px!important}
+}
