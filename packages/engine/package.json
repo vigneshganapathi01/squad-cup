@@ -1,0 +1,9 @@
+{
+  "name": "@justice/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tournament rules (groups, stages, qualifiers, points, tie-breaks, team and OCR checks). Pure functions shared by the API and the web app.",
+  "main": "src/engine.cjs",
+  "types": "src/engine.d.ts",
+  "scripts": { "test": "node test/engine.test.cjs" }
+}

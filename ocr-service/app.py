@@ -6,9 +6,12 @@ The service never writes to the database. The admin reviews the result in the si
 Environment:
   OCR_ALLOW_ORIGINS  comma-separated site origins allowed to call the service (CORS)
   SUPABASE_URL, SUPABASE_ANON_KEY  when set, every request must carry a signed-in staff member's token
+  OCR_API_KEY        when set, a request may instead carry this key in X-OCR-Key (the new API calls the service
+                     this way, server to server, after checking the staff login and permission itself)
+  With none of these set (local testing only) there is no check.
 """
 from __future__ import annotations
-import base64, logging, os, re, statistics as st, threading, time
+import base64, hmac, logging, os, re, statistics as st, threading, time
 import cv2
 import httpx
 import numpy as np
@@ -22,10 +25,13 @@ MAX_BYTES = 10 * 1024 * 1024
 MAX_W, MAX_H = 1600, 900   # the size every screenshot is scaled to fit (see read_shot)
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
 SUPABASE_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+API_KEY = os.environ.get("OCR_API_KEY", "")
 ORIGINS = [o.strip() for o in os.environ.get("OCR_ALLOW_ORIGINS", "http://localhost:8095,http://localhost:8096,http://127.0.0.1:8095,http://127.0.0.1:8096").split(",") if o.strip()]
 
 app = FastAPI(title="Squad Cup OCR", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+if API_KEY and len(API_KEY) < 32:
+    raise RuntimeError("OCR_API_KEY must be at least 32 characters")
 
 _engines: dict = {}
 _lock = threading.Lock()   # PaddleOCR is not thread-safe; one screenshot at a time
@@ -58,9 +64,13 @@ def _warm():
         engines()
 
 
-async def staff_only(authorization: str | None = Header(default=None)):
-    """When Supabase is configured, accept only signed-in staff (admin or room creator)."""
+async def staff_only(authorization: str | None = Header(default=None), x_ocr_key: str | None = Header(default=None)):
+    """Accept the new API (shared key) or, when Supabase is configured, signed-in staff (admin or room creator)."""
+    if API_KEY and x_ocr_key and hmac.compare_digest(x_ocr_key.encode(), API_KEY.encode()):
+        return "api"
     if not SUPABASE_URL:
+        if API_KEY:
+            raise HTTPException(401, "Service key missing or wrong")
         return None
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(401, "Sign in as staff first")

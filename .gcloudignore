@@ -1,0 +1,18 @@
+# Only what infrastructure/docker/api.Dockerfile needs goes to Cloud Build. Everything else stays on this computer
+# (and apps/api/.local-db holds local secrets, so it must never be uploaded).
+/*
+!/package.json
+!/package-lock.json
+!/tsconfig.base.json
+!/packages/
+!/apps/
+/apps/*
+!/apps/api/
+!/infrastructure/
+**/node_modules/
+**/dist/
+**/dist-test/
+apps/api/.local-db/
+apps/api/.env
+apps/api/.env.*
+**/.DS_Store

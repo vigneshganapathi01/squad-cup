@@ -37,6 +37,8 @@ cd "/Users/vicky/Downloads/OUR_SPACE/untitled folder/free-fire-template/ocr-serv
 
 **Security:** when `SUPABASE_URL` and `SUPABASE_ANON_KEY` are set, every request must send `Authorization: Bearer <staff access token>`. The service checks it with Supabase Auth and the `staff` table, so only signed-in admins and room creators can use it. Without those variables (local only) there is no login check.
 
+**New system (apps/api):** set `OCR_API_KEY` (32+ random characters) on the service and the same value in the API's settings. The API checks the staff login and the `ocr.run` permission, then calls the service with the `X-OCR-Key` header; the browser never calls the service directly. Both checks can be on at once (live site + new API). Locally, `./run-local-for-api.sh` starts the service with the key the local API uses.
+
 ## Deploy on an Oracle Cloud VM
 1. **VM shape.** The OCR models need about 2–3 GB of RAM.
    - The free **VM.Standard.E2.1.Micro** (1 GB) is too small.

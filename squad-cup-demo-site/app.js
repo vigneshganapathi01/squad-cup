@@ -36,7 +36,7 @@ const teamOut = id => S.stages.some(s => s.status === 'done' && !s.final && (s.q
 const WA_LINK = 'https://www.justicearena.org/#/my-team';
 const WA_TPL = {
   team_registered: { cat: 'Utility', use: 'server', type: 'registered', when: 'Right after a team registers (sent by the database)', btn: 'Open My Team',
-    body: 'Hi {{1}}, your team {{2}} is registered for {{3}}. Your Team ID is {{4}}. Your login password has been sent to your email address. Please log in on My Team to check your registration status.',
+    body: 'Hi {{1}}, your team {{2}} is registered for {{3}}. Your Team ID is {{4}}. Please check your email inbox and watch My Team for your registration status.',
     alt: 'Hi {{1}}, your team registration for {{2}} is received. Please check your email for your login details.' },
   team_approved: { cat: 'Utility', use: 'site', type: 'approved', when: 'Admin approves the team (Teams → Approve)', btn: 'Open My Team',
     body: 'Hi {{1}}, your team {{2}} is approved for {{3}}. Your Team ID is {{4}} and your slot number is {{5}}. Please watch My Team for your group and match times.',
@@ -44,20 +44,20 @@ const WA_TPL = {
   tournament_reminder: { cat: 'Utility', use: 'site', type: 'tstart', when: 'Day before the tournament starts (button below)', btn: 'Open My Team',
     body: 'Hi {{1}}, this is a reminder that {{2}} starts on {{3}} at {{4}}. Please check in on My Team before your first match and keep your players ready.',
     alt: 'Hi {{1}}, your tournament starts on {{2}}. Please check My Team for your match times.' },
-  stage_group: { cat: 'Utility', use: 'site', type: 'group', when: 'A stage is published (Stages & groups → Publish)', btn: 'Open My Team',
+  stage_group: { cat: 'Utility', use: 'site', type: 'group', when: 'A stage is published (Stages & groups → Publish)', btn: 'View groups', url: '#/groups',
     body: 'Hi {{1}}, your team is in {{2}} for {{3}}, slot {{4}}. Your first match starts on {{5}} at {{6}}. Please check in on My Team before each match.',
     alt: 'Hi {{1}}, your group for {{2}} is ready. Please check My Team for your group and match times.' },
   match_reminder: { cat: 'Utility', use: 'site', type: 'reminder', when: 'About 1 hour before a match (button below)', btn: 'Open My Team',
     body: 'Hi {{1}}, your next match, {{2}}, starts today at {{3}} on the {{4}} map. Please check in on My Team now. Room details will be shared before the start.',
     alt: 'Hi {{1}}, your next match starts today at {{2}}. Please check in on My Team now.' },
   match_room: { cat: 'Utility', use: 'site', type: 'room', when: 'Room panel → Release room (only checked-in teams)',
-    body: 'Hi {{1}}, the room for {{2}} is ready. Room ID: {{3}}. Room code: {{4}}. Please join with slot number {{5}} and do not share these details with anyone.',
+    body: 'Hi {{1}}, the Free Fire custom room for {{2}} is open. Room ID: {{3}}. Room entry: {{4}}. Please sit in slot {{5}} and be ready before the match starts.',
     alt: 'Hi {{1}}, the room for your match is ready. Please open My Team to see the room details.' },
-  match_rescheduled: { cat: 'Utility', use: 'later', type: 'moved', when: 'A match is moved to a new time (needs a "Move match" button)', btn: 'Open My Team',
-    body: 'Hi {{1}}, your match {{2}} has moved to {{3}} at {{4}}. The reason is: {{5}}. Please check My Team for the full schedule.',
+  match_rescheduled: { cat: 'Utility', use: 'later', type: 'moved', when: 'A match is moved to a new time (needs a "Move match" button)', btn: 'View matches', url: '#/schedule',
+    body: 'Hi {{1}}, your match {{2}} has moved to {{3}} at {{4}}. The reason is: {{5}}. Please see the full schedule on the website.',
     alt: 'Hi {{1}}, the time of your match has changed. Please check My Team for the new schedule.' },
-  match_cancelled: { cat: 'Utility', use: 'later', type: 'cancelled', when: 'A match is cancelled (needs a "Cancel match" button)', btn: 'Open My Team',
-    body: 'Hi {{1}}, your match {{2}} is cancelled. The reason is: {{3}}. The new time will be shown on My Team.',
+  match_cancelled: { cat: 'Utility', use: 'later', type: 'cancelled', when: 'A match is cancelled (needs a "Cancel match" button)', btn: 'View matches', url: '#/schedule',
+    body: 'Hi {{1}}, your match {{2}} is cancelled. The reason is: {{3}}. The new time will be shown in the schedule on the website.',
     alt: 'Hi {{1}}, one of your matches is cancelled. Please check My Team for the new time.' },
   match_result: { cat: 'Utility', use: 'site', type: 'mresult', when: 'A match result is approved (Results or Upload screenshots)', btn: 'View standings',
     body: 'Hi {{1}}, the result for {{2}} is published. You placed {{3}} with {{4}} kills for a total of {{5}} points. See the full table on the website.',
@@ -72,10 +72,10 @@ const WA_TPL = {
     body: 'Hi {{1}}, your substitute request ({{2}} out, {{3}} in) is {{4}}. Note from the organisers: {{5}}. Please check My Team for your current players.',
     alt: 'Hi {{1}}, your substitute request has been decided. Please check My Team for your current players.' },
   password_changed: { cat: 'Utility', use: 'later', type: 'password', when: 'Team password changed (sent by the database)',
-    body: 'Hi {{1}}, the password for your team account was changed on {{2}}. If you did not make this change, please reset it on My Team and contact the organisers.',
+    body: 'Hi {{1}}, the settings of your team account were updated on {{2}}. If you did not make this change, please contact the organisers and check My Team.',
     alt: 'Hi {{1}}, your team account was updated on {{2}}. If you did not make this change, please contact the organisers.' },
   login_details_changed: { cat: 'Utility', use: 'later', type: 'login', when: 'Captain email or mobile changed (sent by the database, also to the old number)',
-    body: 'Hi {{1}}, the {{2}} on your team account was changed on {{3}}. If you did not make this change, please contact the organisers.',
+    body: 'Hi {{1}}, the {{2}} on your team account was updated on {{3}}. If you did not make this change, please contact the organisers and check My Team.',
     alt: 'Hi {{1}}, your team account details were updated on {{2}}. If you did not make this change, please contact the organisers.' },
   next_tournament: { cat: 'Marketing', use: 'later', type: 'next', when: 'Admin announces the next tournament (only captains who opted in to news)', btn: 'Register now',
     body: 'Hi {{1}}, thank you for playing {{2}}. Our next tournament, {{3}}, opens for registration on {{4}}. Tap below to see the details and register your squad.',
@@ -1019,7 +1019,8 @@ function hero(route) {
   const kills = ms.filter(x => x.m.resultStatus === 'approved').reduce((a, x) => a + Object.values(x.m.results).reduce((b, r) => b + (r.kills || 0), 0), 0);
   const fmt = `Groups of 12: ${pathText()} teams`;
   const shown = teams.filter(t => t.entry === 'SLOT').slice(0, 4);
-  const tabs = [['', 'Overview', true], ['register', 'Register', !S.stages.length && S.settings.regOpen], ['info', 'Rules', true]].filter(t => t[2]);
+  const st0 = S.stages.length > 0, liveNow = ms.some(x => x.m.status === 'live');
+  const tabs = [['', 'Overview', true], ['register', 'Register', !st0 && S.settings.regOpen], ['schedule', 'Matches', st0], ['groups', 'Groups', st0], ['leaderboard', 'Standings', st0], ['bracket', 'Bracket', true], ['info', 'Rules', true]].filter(t => t[2]);
   return `<section class="th">
     <div class="th-art" aria-hidden="true"></div>
     <div class="th-in">
@@ -1029,7 +1030,7 @@ function hero(route) {
         <div class="th-meta"><span>${IC.pad} Free Fire</span><span>${IC.users} ${usedSlots()}/${S.settings.slots} Teams (4v4 squad)</span><span>${IC.cup} ${esc(fmt)}</span>${S.settings.startDate ? `<span>${IC.cal} ${fmtDate(S.settings.startDate)}</span>` : ''}<span class="badge ${cls}">${esc(label)}</span></div>
       </div>
       <div class="th-side">${S.settings.organiser ? `<div class="th-org"><span>Organized by</span>${tlogo('org-logo')}<b>${esc(S.settings.organiser)}</b></div>` : ''}
-        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
+        <div class="row">${!st0 && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : liveNow ? '<a class="btn" href="#/schedule">Watch live matches</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${st0 ? '<a class="btn ghost" href="#/bracket">Bracket</a>' : ''}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
     </div>
     <div class="th-stats">
       <div>${IC.coin}<b>${esc(S.settings.prize || 'Free')}</b><span>Prize pool</span></div>
@@ -1040,18 +1041,99 @@ function hero(route) {
     <nav class="ptabs">${tabs.map(([h, l]) => `<a href="#/${h}" class="${(route.split('?')[0] === 'overview' ? '' : route.split('?')[0] || '') === h ? 'on' : ''}">${l}</a>`).join('')}</nav>
   </section>`;
 }
+// ---------- Elite UI helpers (demo site): featured next match, date-grouped match rows, sponsor strip ----------
+// Start time of a match as a Date (stage start + day, plus "7:20 PM" / "19:20"), or null when the stage has no start date.
+function mAt(st, m) {
+  const s0 = stageStart(st); if (!s0) return null;
+  const d = new Date(s0 + 'T00:00:00'); d.setDate(d.getDate() + (m.day - 1));
+  const t = String(m.time || '').match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i);
+  if (t) { let h = +t[1] % 12; if (!t[3]) h = +t[1]; else if (t[3].toUpperCase() === 'PM') h += 12; d.setHours(h, +t[2], 0, 0); }
+  return d;
+}
+function startsIn(d) {
+  if (!d) return '';
+  const min = Math.round((d - Date.now()) / 60000);
+  if (min <= 0) return 'Starting now';
+  const days = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), mm = min % 60;
+  return 'Starts in ' + (days ? days + ' d ' + h + ' h' : h ? h + ' h ' + mm + ' min' : mm + ' min');
+}
+const mHref = (st, m) => m.resultStatus === 'approved' ? '#/match/' + encodeURIComponent(m.id) : '#/schedule?stage=' + S.stages.indexOf(st);
+// The big "next match" strip at the top of the match lists.
+function nextStrip(x) {
+  if (!x) return '';
+  const { st, g, m } = x;
+  return `<a class="nx-strip" href="${mHref(st, m)}"><div class="nx-tag">${m.status === 'live' ? '● Live now' : 'Next match'}<b>${esc(st.final ? st.name : st.name + ' · ' + gName(st, g))}</b></div><i class="nx-sep"></i>
+    <div class="nx-time">${esc(m.time)}</div><div class="nx-when"><b>${matchDate(st, m)} · Match ${m.no}${mapShown(m) ? ' · ' + esc(m.map) : ''}</b><span>${startsIn(mAt(st, m)) || 'Check in on My Team 30 minutes before'}</span></div>
+    <span class="nx-go">Match details →</span></a>`;
+}
+// One dense row per match, grouped under a date line (like the reference's "Upcoming matches" list).
+function matchRows(list, opts = {}) {
+  if (!list.length) return `<p class="muted">${opts.empty || 'No matches here yet.'}</p>`;
+  const days = [];
+  list.forEach(x => { const k = S.stages.indexOf(x.st) + '|' + x.m.day; let d = days.find(y => y.k === k); if (!d) days.push(d = { k, x, rows: [] }); d.rows.push(x); });
+  const row = ({ st, g, m }) => {
+    const win = m.resultStatus === 'approved' && m.results ? Object.entries(m.results).find(([, r]) => r.place === 1) : null;
+    const kills = m.resultStatus === 'approved' && m.results ? Object.values(m.results).reduce((a, r) => a + (r.noShow ? 0 : r.kills || 0), 0) : 0;
+    const stat = m.status === 'live' ? '<span class="mr-lv">Live</span><small>In progress</small>'
+      : m.resultStatus === 'approved' ? `<span class="mr-ok">Result</span><small>${kills} kills</small>`
+      : m.resultStatus === 'submitted' ? '<span>Checking</span><small>Result sent</small>'
+      : m.resultStatus === 'skipped' ? '<span>Not needed</span><small>&nbsp;</small>'
+      : `<span>${esc(m.time)}</span><small>${m.status === 'room' ? 'Room released' : m.status === 'checkin' ? 'Check-in open' : 'Scheduled'}</small>`;
+    const who = win ? `<span class="mr-win">🏆 ${tname(win[0])}</span>` : `${g.teamIds.slice(0, 7).map(id => avatar(team(id), 24)).join('')}<em>${g.teamIds.length} teams</em>`;
+    return `<a class="mr${m.status === 'live' ? ' is-live' : ''}" href="${mHref(st, m)}"><span class="mr-st">${esc(st.name)}<b>${st.final ? 'Grand Final' : gName(st, g)}</b></span>
+      <span class="mr-no">Match ${m.no}</span><span class="mr-avs">${who}</span><span class="mr-map">${mapShown(m) ? esc(m.map) : 'Map TBA'}</span>
+      <span class="mr-stat">${stat}</span><span class="mr-go">→</span></a>`;
+  };
+  return days.map(d => `<div class="mr-day">${opts.noStage ? '' : esc(d.x.st.name) + ' · '}${matchDate(d.x.st, d.x.m)}</div><div class="mr-list">${d.rows.map(row).join('')}</div>`).join('');
+}
+// Sponsors from Admin → Ads & sponsors as a logo strip (visible during the whole tournament, not only before the start).
+function sponsorStrip() {
+  const sp = sponsorsList().filter(s => s.active && s.name && spLogoOk(s.logo));
+  if (!sp.length) return '';
+  return `<div class="card sp-strip"><span>Partners</span>${sp.map(s => adLinkOk(s.link)
+    ? `<a href="${esc(s.link)}" target="_blank" rel="noopener noreferrer sponsored" title="${esc(s.name)}"><img src="${esc(s.logo)}" alt="">${esc(s.name)}</a>`
+    : `<div title="${esc(s.name)}"><img src="${esc(s.logo)}" alt="">${esc(s.name)}</div>`).join('')}</div>`;
+}
 function viewOverview() {
   const st = curStage();
   const ms = allMatches();
+  const sIdx = x => S.stages.indexOf(x);
+  const byTime = (a, b) => sIdx(a.st) - sIdx(b.st) || a.m.day - b.m.day || a.m.time.localeCompare(b.m.time) || a.st.groups.indexOf(a.g) - b.st.groups.indexOf(b.g);
   const live = ms.filter(x => x.m.status === 'live');
-  const upcoming = ms.filter(x => x.st.status === 'published' && !mDone(x.m) && x.m.status !== 'live').slice(0, 6);
-  const recent = ms.filter(x => x.m.resultStatus === 'approved').slice(-4).reverse();
+  const upcoming = ms.filter(x => x.st.status === 'published' && !mDone(x.m) && x.m.status !== 'live' && x.m.resultStatus !== 'skipped').sort(byTime).slice(0, 6);
+  const recent = ms.filter(x => x.m.resultStatus === 'approved').sort(byTime).slice(-4).reverse();
+  // Every match card opens something: the result when it is published, otherwise that stage's schedule.
   const matchCard = ({ st, g, m }) => {
     const top = m.results ? Object.entries(m.results).filter(([, r]) => r.place === 1)[0] : null;
-    return `<div class="mcard${m.status === 'live' ? ' is-live' : ''}" data-map="${mapShown(m) ? esc(String(m.map).toLowerCase().replace(/\s+/g, '-')) : ''}"><div class="row between"><span class="small muted">${st.final ? gName(st, g) : st.name + ' · ' + gName(st, g)}</span>${matchBadge(m)}</div>
+    const href = m.resultStatus === 'approved' ? '#/match/' + encodeURIComponent(m.id) : '#/schedule?stage=' + sIdx(st);
+    return `<a class="mcard${m.status === 'live' ? ' is-live' : ''}" href="${href}" data-map="${mapShown(m) ? esc(String(m.map).toLowerCase().replace(/\s+/g, '-')) : ''}"><div class="row between"><span class="small muted">${st.final ? gName(st, g) : st.name + ' · ' + gName(st, g)}</span>${matchBadge(m)}</div>
       <div class="mtitle">Match ${m.no}${mapShown(m) ? ' · ' + esc(m.map) : ''}</div><div class="small muted">${matchDate(st, m)} · ${m.time}</div>
-      ${top ? `<div class="small" style="margin-top:6px">🏆 Booyah: ${tname(top[0])}</div>` : `<div class="avs">${g.teamIds.slice(0, 8).map(id => avatar(team(id), 22)).join('')}${g.teamIds.length > 8 ? `<span class="small muted">+${g.teamIds.length - 8}</span>` : ''}</div>`}</div>`;
+      ${top ? `<div class="small" style="margin-top:6px">🏆 Booyah: ${tname(top[0])}</div>` : `<div class="avs">${g.teamIds.slice(0, 8).map(id => avatar(team(id), 22)).join('')}${g.teamIds.length > 8 ? `<span class="small muted">+${g.teamIds.length - 8}</span>` : ''}</div>`}
+      <span class="mc-go">${m.resultStatus === 'approved' ? 'Check result →' : 'Schedule →'}</span></a>`;
   };
+  const more = (href, label) => `<a class="ov-more" href="${href}">${label} →</a>`;
+  // Tournament path: one card per stage of the bracket, each opening that stage in the bracket.
+  const p = plan(), nextAt = S.stages.findIndex(x => x.status !== 'done');
+  const pathCards = p.map((ps, i) => {
+    const b = S.stages[i], teams = ps.sizes.reduce((a, n) => a + n, 0);
+    const isLive = b && b.status === 'published' && ms.some(x => x.st === b && x.m.status === 'live');
+    const [lab, cls] = !b || b.status === 'draft' ? (i === (nextAt < 0 ? S.stages.length : nextAt) ? ['Up next', 'b-acc'] : ['Coming soon', ''])
+      : b.status === 'done' ? ['Finished', 'b-ok'] : isLive ? ['● Live now', 'b-bad'] : ['In progress', 'b-acc'];
+    const href = b && b.status !== 'draft' ? '#/bracket?phase=' + i : '#/bracket';
+    return `<a class="ov-stage${b === st ? ' is-cur' : ''}${b && b.status === 'done' ? ' is-done' : ''}" href="${href}">
+      <span class="ov-step">${ps.final ? '🏆 Final' : 'Stage ' + (i + 1)}</span><b>${esc(ps.name)}</b>
+      <span class="small muted">${teams} teams · ${ps.final ? '1 lobby' : ps.sizes.length + ' groups'}${ps.wcJoin ? ` · +${ps.wcJoin} Wild Cards` : ''}</span>
+      <span class="badge ${cls}">${lab}</span></a>`;
+  }).join('<i class="ov-arrow" aria-hidden="true"></i>');
+  // Groups of the current stage, each with its leader and how many matches are played.
+  const col = st && st.status !== 'draft' ? bracketCols()[sIdx(st)] : null;
+  const groups = col && !col.tbd ? col.groups : [];
+  const groupCards = groups.slice(0, 8).map(gr => {
+    const lead = gr.all[0];
+    return `<a class="ov-group${gr.mine ? ' is-mine' : ''}" href="#/bracket?phase=${sIdx(st)}"><div class="row between"><b>${esc(gr.label)}</b><span class="small muted">${gr.played}/${gr.total} played</span></div>
+      <div class="bar"><i style="width:${gr.total ? Math.round(gr.played / gr.total * 100) : 0}%"></i></div>
+      <div class="small">${lead && gr.played ? `Leader: ${tname(lead.teamId)} <b>${lead.points} pts</b>` : `<span class="muted">${gr.when ? 'Starts ' + esc(gr.when) : 'Not started'}</span>`}</div></a>`;
+  }).join('');
   // Tournament-wide team totals for the "top performers" cards.
   const tot = {};
   ms.filter(x => x.m.resultStatus === 'approved').forEach(({ m }) => Object.entries(m.results).forEach(([id, r]) => {
@@ -1064,19 +1146,25 @@ function viewOverview() {
   const ranking = st && st.status !== 'draft' ? overallRows(st).slice(0, 10) : [];
   let champ = '';
   if (st && st.final && st.status === 'done') { const r = finalRows(st); champ = `<div class="champion" style="margin-bottom:16px">${avatar(team(r[0].teamId), 64)}<span class="muted">🏆 Champion</span><b>${esc(team(r[0].teamId).name)}</b><span>${r[0].points} points</span></div>`; }
+  const links = [['schedule', 'Matches', 'Full schedule and results'], ['groups', 'Group Stage', 'Every group and its teams'], ['leaderboard', 'Standings', 'Points table'], ['bracket', 'Bracket', 'Road to the Grand Final'], ['info', 'Rules', 'Points and match rules']];
   return `${champ}
-  ${live.length ? `<h2><span class="dot-live"></span> Live now</h2><div class="grid g3">${live.map(matchCard).join('')}</div>` : ''}
+  ${live.length ? `<div class="ov-head"><h2><span class="dot-live"></span> Live now</h2>${more('#/schedule?stage=' + sIdx(live[0].st), 'All matches')}</div>${matchRows(live)}` : ''}
+  ${sponsorStrip()}
+  <div class="ov-head"><h2>Tournament path</h2>${more('#/bracket', 'Full bracket')}</div>
+  <div class="ov-path">${pathCards}</div>
   <div class="grid ov">
     <div>
-      <h2>${st && st.status !== 'draft' ? 'Top teams · ' + st.name : 'Get ready'}</h2>
+      <div class="ov-head"><h2>${upcoming.length ? 'Upcoming matches' : recent.length ? 'Latest results' : 'Matches'}</h2>${S.stages.length ? more('#/schedule' + (st ? '?stage=' + sIdx(st) : ''), 'All matches') : ''}</div>
+      ${upcoming.length ? nextStrip(upcoming[0]) + matchRows(upcoming.slice(1)) : recent.length ? matchRows(recent) : '<p class="muted">The schedule appears when groups are published.</p>'}
+      ${groupCards ? `<div class="ov-head"><h2>Groups · ${esc(st.name)}</h2>${more('#/groups', 'Group Stage')}</div><div class="grid g2">${groupCards}</div>${groups.length > 8 ? `<p class="small muted" style="margin-top:8px">+${groups.length - 8} more groups in ${more('#/groups', 'Group Stage')}</p>` : ''}` : ''}
+      <div class="ov-head"><h2>${st && st.status !== 'draft' ? 'Top teams · ' + esc(st.name) : 'Get ready'}</h2>${ranking.length ? more('#/leaderboard', 'Full standings') : ''}</div>
       ${ranking.length ? `<div class="card lb"><div class="tw"><table><thead><tr><th>#</th><th>Team</th><th>Group</th><th>${BOOYAH}</th><th>Kills</th><th>Total</th></tr></thead><tbody>
-        ${ranking.map((r, i) => `<tr class="${fxClass(r.teamId).trim()}"><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div>
-        <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/leaderboard">Full leaderboard →</a></div></div>` : `<div class="grid g2">${countdownCard() || '<div class="card glass"><div class="eyebrow">Status</div><div class="prize" style="font-size:26px">Groups coming soon</div></div>'}
+        ${ranking.map((r, i) => `<tr class="${fxClass(r.teamId).trim()}"><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div></div>` : `<div class="grid g2">${countdownCard() || '<div class="card glass"><div class="eyebrow">Status</div><div class="prize" style="font-size:26px">Groups coming soon</div></div>'}
           <div class="card glass"><div class="eyebrow">Slots</div><div class="prize" style="font-size:30px">${usedSlots()}<span class="muted" style="font-size:16px"> / ${S.settings.slots}</span></div><div class="bar" style="margin:10px 0"><i style="width:${Math.min(100, usedSlots() / S.settings.slots * 100)}%"></i></div>${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register your team</a>' : ''}</div></div>`}
-      <h2>${upcoming.length ? 'Upcoming matches' : recent.length ? 'Latest results' : 'Matches'}</h2>
-      ${upcoming.length || recent.length ? `<div class="grid g2">${(upcoming.length ? upcoming : recent).map(matchCard).join('')}</div>` : '<p class="muted">The schedule appears when groups are published.</p>'}
     </div>
     <div>
+      <h2>Quick links</h2>
+      <div class="card ov-links">${links.map(([h, l, d]) => `<a href="#/${h}"><b>${l}</b><span class="small muted">${d}</span><i aria-hidden="true">→</i></a>`).join('')}</div>
       <h2>Top performers</h2>
       <div class="grid">${perf('Most kills', 'kills', 'kills')}${perf('Most Booyahs', 'booyahs', '🏆')}</div>
       <div class="card glass prize-card" style="margin-top:14px"><div class="eyebrow">Prize pool</div><div class="prize">${esc(S.settings.prize || 'Free entry')}</div><a class="small" href="#/info">Rules & points →</a></div>
@@ -1330,18 +1418,33 @@ function viewGroups() {
 function viewSchedule() {
   const st = pickStage();
   if (!st || st.status === 'draft') return `<h1>Schedule</h1><p class="muted">Schedule is not published yet.</p>`;
-  const rows = st.groups.flatMap(g => g.matches.map(m => ({ g, m }))).sort((a, b) => a.m.day - b.m.day || a.m.time.localeCompare(b.m.time) || st.groups.indexOf(a.g) - st.groups.indexOf(b.g))
-    .map(({ g, m }) => `<tr><td>${matchDate(st, m)}</td><td>${m.time}</td><td>${gName(st, g, 1)}</td><td>Match ${m.no}</td><td>${mapShown(m) ? esc(m.map) : '<span class="muted">—</span>'}</td><td>${matchBadge(m)}</td><td>${m.resultStatus === 'approved' ? `<a class="btn ghost small" href="#/match/${encodeURIComponent(m.id)}">Check result</a>` : ''}</td></tr>`).join('');
-  return `<h1>Schedule</h1><p class="sub">${st.name}</p>${stagePicker('schedule')}<div class="tw"><table><thead><tr><th>Date</th><th>Time</th><th>Group</th><th>Match</th><th>Map</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const si = S.stages.indexOf(st), show = params().show || 'upcoming';
+  const all = st.groups.flatMap(g => g.matches.map(m => ({ st, g, m }))).sort((a, b) => a.m.day - b.m.day || a.m.time.localeCompare(b.m.time) || st.groups.indexOf(a.g) - st.groups.indexOf(b.g));
+  const up = all.filter(x => !mDone(x.m) && x.m.resultStatus !== 'skipped'), fin = all.filter(x => mDone(x.m) || x.m.resultStatus === 'skipped');
+  const list = show === 'finished' ? fin.slice().reverse() : show === 'all' ? all : up;
+  const seg = [['upcoming', 'Upcoming', up.length], ['finished', 'Finished', fin.length], ['all', 'All', all.length]]
+    .map(([k, l, n]) => `<a href="#/schedule?stage=${si}&show=${k}" class="${show === k ? 'on' : ''}">${l} · ${n}</a>`).join('');
+  const lead = show === 'upcoming' && up.length ? nextStrip(up[0]) : '';
+  return `<div class="sch-head"><div><div class="crumb">Matches / <b>${esc(st.name)}</b></div><h1>${show === 'finished' ? 'Finished' : show === 'all' ? 'All' : 'Upcoming'} ${esc(st.name)} matches</h1></div><div class="seg2">${seg}</div></div>
+  ${stagePicker('schedule')}${lead}${matchRows(show === 'upcoming' && up.length ? up.slice(1) : list, { noStage: true, empty: show === 'upcoming' ? 'All matches of this stage are played. See Finished.' : 'No finished matches yet.' })}`;
 }
 // Public: the result of one finished match (opened from Schedule → Check result).
 function viewMatchResult(id) {
   const fm = findMatch(id);
   if (!fm || !mDone(fm.m) || !fm.m.results) return `<a class="small" href="#/schedule">← Schedule</a><h1>Match result</h1><p class="muted">This result is not published yet.</p>`;
   const { st, g, m } = fm;
-  return `<a class="small" href="#/schedule?stage=${S.stages.indexOf(st)}">← Schedule</a>
-  <h1>${esc(st.name)} · ${gName(st, g, 1)} · Match ${m.no}</h1><p class="sub">${esc(m.map)} · ${matchDate(st, m)}, ${m.time}</p>
-  <div class="card lb">${resultTable(m, false)}</div>`;
+  const res = Object.entries(m.results), win = res.find(([, r]) => r.place === 1);
+  const kills = res.reduce((a, [, r]) => a + (r.noShow ? 0 : r.kills || 0), 0), played = res.filter(([, r]) => !r.noShow).length;
+  let top = null; res.forEach(([id, r]) => (r.players || []).forEach(p => { if (!top || (p.kills || 0) > top.kills) top = { name: p.name, kills: p.kills || 0, id }; }));
+  const most = res.filter(([, r]) => !r.noShow).sort((a, b) => (b[1].kills || 0) - (a[1].kills || 0))[0];
+  return `<a class="small" href="#/schedule?stage=${S.stages.indexOf(st)}&show=finished">← Schedule</a>
+  <div class="card mh"><div class="mh-top"><div><div class="crumb">${esc(st.name)} / <b>${gName(st, g, 1)}</b></div><h1 style="margin:0">Match ${m.no} · ${esc(m.map)}</h1></div>
+    <div style="text-align:right"><div class="mh-time">${esc(m.time)}</div><span class="small muted">${matchDate(st, m)}</span></div></div>
+    ${win ? `<div class="mh-win">${avatar(team(win[0]), 72)}<span>Booyah</span><b>${esc(team(win[0])?.name || '?')}</b><span class="small muted" style="letter-spacing:.06em;text-transform:none">${win[1].kills || 0} kills · ${E.matchPoints(1, win[1].kills || 0)} points</span></div>` : ''}
+    <div class="mh-stats"><div><b>${played}</b><span>Teams played</span></div><div><b>${kills}</b><span>Total kills</span></div>
+      <div><b>${top ? esc(top.name) : most ? esc(team(most[0])?.name || '—') : '—'}</b><span>${top ? 'Top fragger · ' + top.kills : 'Most kills · ' + (most ? most[1].kills : 0)}</span></div>
+      <div><b>${played ? (kills / played).toFixed(1) : 0}</b><span>Kills per team</span></div></div></div>
+  <h2>Full result</h2><div class="card lb">${resultTable(m, false)}</div>`;
 }
 // ---------- player eliminations (from screenshot results) ----------
 const pname = (teamId, p) => p.sub ? p.name : (team(teamId)?.players[p.slot]?.name || p.name);
@@ -1361,7 +1464,7 @@ function resultTable(m, admin) {
     const pp = r.noShow ? 0 : (E.PLACEMENT_POINTS[r.place - 1] || 0), kills = r.noShow ? 0 : r.kills | 0, ps = r.noShow ? [] : (r.players || []), n = Math.max(ps.length, 1);
     const lead = `<td class="rk" rowspan="${n}">${r.noShow ? '–' : r.place}</td><td rowspan="${n}">${tname(tid)}${r.place === 1 ? ' <span class="badge b-acc">Booyah</span>' : ''}${r.noShow ? ' <span class="badge b-bad">No-show</span>' : ''}</td>`;
     const tot = `<td class="num" rowspan="${n}">${kills}</td><td class="num" rowspan="${n}">${pp}</td><td class="num pts" rowspan="${n}"><b>${pp + kills * E.POINTS_PER_KILL}</b></td>`;
-    if (!ps.length) return `<tbody class="res-grp"><tr class="${r.place === 1 ? 'q' : ''}">${lead}<td colspan="${pc}" class="muted small">${r.noShow ? 'Did not play' : 'Player eliminations not recorded (entered by hand)'}</td>${tot}</tr></tbody>`;
+    if (!ps.length) return `<tbody class="res-grp"><tr class="${r.place === 1 ? 'q' : ''}">${lead}<td colspan="${pc}" class="muted small">${r.noShow ? 'Did not play' : '<span title="Player eliminations not recorded (entered by hand)">Not recorded</span>'}</td>${tot}</tr></tbody>`;
     return `<tbody class="res-grp">${ps.map((p, j) => { const rp = !p.sub && team(tid)?.players[p.slot];
       return `<tr class="${r.place === 1 ? 'q' : ''}">${j ? '' : lead}<td>${esc(pname(tid, p))}${p.sub ? ' <span class="badge b-warn">Substitute</span>' : ''}</td>${admin ? `<td class="small muted">${p.sub ? 'Not registered' : esc(rp?.uid || '—')}</td>` : ''}<td class="num"><b>${p.kills}</b></td>${admin ? `<td>${p.verified ? `<span class="badge b-warn" title="OCR read: ${esc(p.ocr || '')}">Admin verified</span>` : `<span class="badge b-ok">OCR ${Math.round((p.conf || 0) * 100)}%</span>`}</td>` : ''}${j ? '' : tot}</tr>`; }).join('')}</tbody>`;
   }).join('');
@@ -1719,12 +1822,31 @@ function viewAdmin() {
       ${st && st.status !== 'draft' ? `<div class="gprog">${st.groups.map(g => { const d = g.matches.filter(m => m.resultStatus === 'approved').length; return `<div title="Group ${GL(g.label)}: ${d}/${g.matches.length}"><span>${st.final ? 'F' : GL(g.label)}</span><i style="height:${d / g.matches.length * 100}%"></i></div>`; }).join('')}</div><p class="small muted">Each bar = matches with approved results in that group.</p>` : '<p class="muted small">No published stage yet.</p>'}
     </div>
   </div>
+  ${dashAnalytics(st)}
   ${dashResults()}
   <div class="dgrid two">
     <div class="card"><h3>Stage plan</h3>${planLine(p)}</div>
     <div class="card"><div class="row between"><h3>Recent activity</h3><a class="small" href="#/admin/log">All →</a></div>
       ${S.log.slice(0, 7).map(l => `<div class="act"><span class="muted small">${new Date(l.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</span><span><b>${esc(l.action)}</b> <span class="muted">${esc(l.what || '')}</span></span></div>`).join('') || '<p class="muted small">No activity yet.</p>'}
     </div>
+  </div>`;
+}
+// Admin dashboard analytics: top teams of the current stage (bars), kills per finished match (trend), key numbers.
+function dashAnalytics(st) {
+  if (!st || st.status === 'draft') return '';
+  const rows = overallRows(st).slice(0, 6), max = Math.max(1, ...rows.map(r => r.points));
+  const done = st.groups.flatMap(g => g.matches.map(m => ({ g, m }))).filter(x => x.m.resultStatus === 'approved' && x.m.results)
+    .sort((a, b) => a.m.day - b.m.day || a.m.time.localeCompare(b.m.time));
+  const km = done.map(x => Object.values(x.m.results).reduce((a, r) => a + (r.noShow ? 0 : r.kills || 0), 0)), kmax = Math.max(1, ...km);
+  const total = km.reduce((a, b) => a + b, 0), noShows = done.reduce((a, x) => a + Object.values(x.m.results).filter(r => r.noShow).length, 0);
+  const best = km.length ? km.indexOf(Math.max(...km)) : -1;
+  if (!rows.length) return '';
+  return `<div class="an-grid">
+    <div class="card"><div class="row between"><h3>Top teams · ${esc(st.name)}</h3><a class="small" href="#/leaderboard">Standings →</a></div>
+      <div class="an-bars">${rows.map(r => `<div class="an-bar" title="${esc(team(r.teamId)?.name || '')}: ${r.points} points"><b>${r.points}</b><i style="height:${Math.max(4, r.points / max * 150)}px"></i><span>${esc(team(r.teamId)?.name || '?')}</span></div>`).join('')}</div></div>
+    <div class="card"><div class="row between"><h3>Kills per match</h3><span class="small muted">${done.length} results</span></div>
+      ${km.length ? `<div class="an-spark">${km.map((k, i) => `<i style="height:${Math.max(3, k / kmax * 100)}%" title="${gName(st, done[i].g, 1)} · Match ${done[i].m.no}: ${k} kills"></i>`).join('')}</div>` : '<p class="muted small">After the first approved result.</p>'}
+      <div class="an-kv"><div><b>${km.length ? (total / km.length).toFixed(1) : 0}</b><span>Avg kills</span></div><div><b>${best >= 0 ? km[best] : 0}</b><span>Best match</span></div><div><b>${noShows}</b><span>No-shows</span></div></div></div>
   </div>`;
 }
 function nextAdminStep() {
@@ -2258,7 +2380,7 @@ function waTemplatesCard() {
           <div class="muted" style="margin-top:6px">Name <b>${n}</b> · Category <b>${T.cat}</b> · Language <b>English</b></div>
           <pre class="wa-raw">${esc(T.body)}</pre>
           <div class="muted">Samples: ${p.map((v, k) => `{{${k + 1}}} ${esc(waVal(v))}`).join(' · ')}</div>
-          <div class="muted" style="margin-top:4px">Footer: Don Justice Esports${T.btn ? ` · Button: Visit website · “${esc(T.btn)}” · ${esc(T.btn === 'View standings' ? WA_LINK.replace('my-team', 'leaderboard') : T.btn === 'Register now' ? WA_LINK.replace('#/my-team', '#/register') : WA_LINK)}` : ''}</div>
+          <div class="muted" style="margin-top:4px">Footer: Don Justice Esports${T.btn ? ` · Button: Visit website · “${esc(T.btn)}” · ${esc(T.url ? WA_LINK.replace('#/my-team', T.url) : T.btn === 'View standings' ? WA_LINK.replace('my-team', 'leaderboard') : T.btn === 'Register now' ? WA_LINK.replace('#/my-team', '#/register') : WA_LINK)}` : ''}</div>
           <div style="margin-top:8px"><b>Backup wording</b> <span class="muted">(only if Meta rejects the one above)</span></div><pre class="wa-raw">${esc(T.alt)}</pre></details>
       </div>`; }).join('')}</div>
   </div>`;

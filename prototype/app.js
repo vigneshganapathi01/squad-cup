@@ -19,11 +19,18 @@ function save() {
 }
 // ---------- WhatsApp hybrid: captain messages ----------
 // Every message is queued here, shown in the team portal (fallback) and sent to the captain from the WhatsApp tab.
+// Random ID: a letter + 32 hex characters (same shape as the IDs the database makes). The old time + 4 random
+// characters could repeat when many teams or notifications were made in the same millisecond (Google Sheet import,
+// sample data, publishing a stage), and two records then shared one ID.
+function newId(prefix) {
+  const hex = crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  return prefix + hex;
+}
 function notify(teamId, type, ref, text) {
   if (S.settings.notifyPaused) return;
   const key = type + '|' + teamId + '|' + ref;
   if (S.notifications.some(n => n.key === key)) return;   // duplicate-send protection
-  S.notifications.unshift({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), key, teamId, type, text, status: 'queued', at: new Date().toISOString() });
+  S.notifications.unshift({ id: newId('n'), key, teamId, type, text, status: 'queued', at: new Date().toISOString() });
 }
 const linkKey = (stage, g) => stage.index + '|' + g.label;
 const waUrl = (mobile, text) => 'https://wa.me/91' + mobile + '?text=' + encodeURIComponent(text);
@@ -147,7 +154,7 @@ function rerenderKeeping(form) {
 }
 
 function makeTeam(data, entry, source) {
-  const t = { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), code: nextCode(), name: data.name.trim(),
+  const t = { id: newId('t'), code: nextCode(), name: data.name.trim(),
     logo: data.logo || null, players: data.players, captainMobile: data.players[0].mobile, entry, source, createdAt: new Date().toISOString(), status: 'pending', slotNo: null, waOptIn: !!data.waOptIn, subs: data.subs || [] };
   if (entry === 'SLOT') {
     if (usedSlots() < S.settings.slots) t.slotNo = freeSlotNo(); else t.status = 'waitlist';
@@ -944,7 +951,8 @@ function hero(route) {
   const kills = ms.filter(x => x.m.resultStatus === 'approved').reduce((a, x) => a + Object.values(x.m.results).reduce((b, r) => b + (r.kills || 0), 0), 0);
   const fmt = `Groups of 12: ${pathText()} teams`;
   const shown = teams.filter(t => t.entry === 'SLOT').slice(0, 4);
-  const tabs = [['', 'Overview', true], ['register', 'Register', !S.stages.length && S.settings.regOpen], ['info', 'Rules', true]].filter(t => t[2]);
+  const st0 = S.stages.length > 0, liveNow = ms.some(x => x.m.status === 'live');
+  const tabs = [['', 'Overview', true], ['register', 'Register', !st0 && S.settings.regOpen], ['schedule', 'Matches', st0], ['groups', 'Groups', st0], ['leaderboard', 'Standings', st0], ['bracket', 'Bracket', true], ['info', 'Rules', true]].filter(t => t[2]);
   return `<section class="th">
     <div class="th-art" aria-hidden="true"></div>
     <div class="th-in">
@@ -954,7 +962,7 @@ function hero(route) {
         <div class="th-meta"><span>${IC.pad} Free Fire</span><span>${IC.users} ${usedSlots()}/${S.settings.slots} Teams (4v4 squad)</span><span>${IC.cup} ${esc(fmt)}</span>${S.settings.startDate ? `<span>${IC.cal} ${fmtDate(S.settings.startDate)}</span>` : ''}<span class="badge ${cls}">${esc(label)}</span></div>
       </div>
       <div class="th-side">${S.settings.organiser ? `<div class="th-org"><span>Organized by</span>${tlogo('org-logo')}<b>${esc(S.settings.organiser)}</b></div>` : ''}
-        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
+        <div class="row">${!st0 && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : liveNow ? '<a class="btn" href="#/schedule">Watch live matches</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${st0 ? '<a class="btn ghost" href="#/bracket">Bracket</a>' : ''}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
     </div>
     <div class="th-stats">
       <div>${IC.coin}<b>${esc(S.settings.prize || 'Free')}</b><span>Prize pool</span></div>
@@ -968,15 +976,43 @@ function hero(route) {
 function viewOverview() {
   const st = curStage();
   const ms = allMatches();
+  const sIdx = x => S.stages.indexOf(x);
+  const byTime = (a, b) => sIdx(a.st) - sIdx(b.st) || a.m.day - b.m.day || a.m.time.localeCompare(b.m.time) || a.st.groups.indexOf(a.g) - b.st.groups.indexOf(b.g);
   const live = ms.filter(x => x.m.status === 'live');
-  const upcoming = ms.filter(x => x.st.status === 'published' && !mDone(x.m) && x.m.status !== 'live').slice(0, 6);
-  const recent = ms.filter(x => x.m.resultStatus === 'approved').slice(-4).reverse();
+  const upcoming = ms.filter(x => x.st.status === 'published' && !mDone(x.m) && x.m.status !== 'live' && x.m.resultStatus !== 'skipped').sort(byTime).slice(0, 6);
+  const recent = ms.filter(x => x.m.resultStatus === 'approved').sort(byTime).slice(-4).reverse();
+  // Every match card opens something: the result when it is published, otherwise that stage's schedule.
   const matchCard = ({ st, g, m }) => {
     const top = m.results ? Object.entries(m.results).filter(([, r]) => r.place === 1)[0] : null;
-    return `<div class="mcard${m.status === 'live' ? ' is-live' : ''}" data-map="${mapShown(m) ? esc(String(m.map).toLowerCase().replace(/\s+/g, '-')) : ''}"><div class="row between"><span class="small muted">${st.final ? gName(st, g) : st.name + ' · ' + gName(st, g)}</span>${matchBadge(m)}</div>
+    const href = m.resultStatus === 'approved' ? '#/match/' + encodeURIComponent(m.id) : '#/schedule?stage=' + sIdx(st);
+    return `<a class="mcard${m.status === 'live' ? ' is-live' : ''}" href="${href}" data-map="${mapShown(m) ? esc(String(m.map).toLowerCase().replace(/\s+/g, '-')) : ''}"><div class="row between"><span class="small muted">${st.final ? gName(st, g) : st.name + ' · ' + gName(st, g)}</span>${matchBadge(m)}</div>
       <div class="mtitle">Match ${m.no}${mapShown(m) ? ' · ' + esc(m.map) : ''}</div><div class="small muted">${matchDate(st, m)} · ${m.time}</div>
-      ${top ? `<div class="small" style="margin-top:6px">🏆 Booyah: ${tname(top[0])}</div>` : `<div class="avs">${g.teamIds.slice(0, 8).map(id => avatar(team(id), 22)).join('')}${g.teamIds.length > 8 ? `<span class="small muted">+${g.teamIds.length - 8}</span>` : ''}</div>`}</div>`;
+      ${top ? `<div class="small" style="margin-top:6px">🏆 Booyah: ${tname(top[0])}</div>` : `<div class="avs">${g.teamIds.slice(0, 8).map(id => avatar(team(id), 22)).join('')}${g.teamIds.length > 8 ? `<span class="small muted">+${g.teamIds.length - 8}</span>` : ''}</div>`}
+      <span class="mc-go">${m.resultStatus === 'approved' ? 'Check result →' : 'Schedule →'}</span></a>`;
   };
+  const more = (href, label) => `<a class="ov-more" href="${href}">${label} →</a>`;
+  // Tournament path: one card per stage of the bracket, each opening that stage in the bracket.
+  const p = plan(), nextAt = S.stages.findIndex(x => x.status !== 'done');
+  const pathCards = p.map((ps, i) => {
+    const b = S.stages[i], teams = ps.sizes.reduce((a, n) => a + n, 0);
+    const isLive = b && b.status === 'published' && ms.some(x => x.st === b && x.m.status === 'live');
+    const [lab, cls] = !b || b.status === 'draft' ? (i === (nextAt < 0 ? S.stages.length : nextAt) ? ['Up next', 'b-acc'] : ['Coming soon', ''])
+      : b.status === 'done' ? ['Finished', 'b-ok'] : isLive ? ['● Live now', 'b-bad'] : ['In progress', 'b-acc'];
+    const href = b && b.status !== 'draft' ? '#/bracket?phase=' + i : '#/bracket';
+    return `<a class="ov-stage${b === st ? ' is-cur' : ''}${b && b.status === 'done' ? ' is-done' : ''}" href="${href}">
+      <span class="ov-step">${ps.final ? '🏆 Final' : 'Stage ' + (i + 1)}</span><b>${esc(ps.name)}</b>
+      <span class="small muted">${teams} teams · ${ps.final ? '1 lobby' : ps.sizes.length + ' groups'}${ps.wcJoin ? ` · +${ps.wcJoin} Wild Cards` : ''}</span>
+      <span class="badge ${cls}">${lab}</span></a>`;
+  }).join('<i class="ov-arrow" aria-hidden="true"></i>');
+  // Groups of the current stage, each with its leader and how many matches are played.
+  const col = st && st.status !== 'draft' ? bracketCols()[sIdx(st)] : null;
+  const groups = col && !col.tbd ? col.groups : [];
+  const groupCards = groups.slice(0, 8).map(gr => {
+    const lead = gr.all[0];
+    return `<a class="ov-group${gr.mine ? ' is-mine' : ''}" href="#/bracket?phase=${sIdx(st)}"><div class="row between"><b>${esc(gr.label)}</b><span class="small muted">${gr.played}/${gr.total} played</span></div>
+      <div class="bar"><i style="width:${gr.total ? Math.round(gr.played / gr.total * 100) : 0}%"></i></div>
+      <div class="small">${lead && gr.played ? `Leader: ${tname(lead.teamId)} <b>${lead.points} pts</b>` : `<span class="muted">${gr.when ? 'Starts ' + esc(gr.when) : 'Not started'}</span>`}</div></a>`;
+  }).join('');
   // Tournament-wide team totals for the "top performers" cards.
   const tot = {};
   ms.filter(x => x.m.resultStatus === 'approved').forEach(({ m }) => Object.entries(m.results).forEach(([id, r]) => {
@@ -989,19 +1025,24 @@ function viewOverview() {
   const ranking = st && st.status !== 'draft' ? overallRows(st).slice(0, 10) : [];
   let champ = '';
   if (st && st.final && st.status === 'done') { const r = finalRows(st); champ = `<div class="champion" style="margin-bottom:16px">${avatar(team(r[0].teamId), 64)}<span class="muted">🏆 Champion</span><b>${esc(team(r[0].teamId).name)}</b><span>${r[0].points} points</span></div>`; }
+  const links = [['schedule', 'Matches', 'Full schedule and results'], ['groups', 'Group Stage', 'Every group and its teams'], ['leaderboard', 'Standings', 'Points table'], ['bracket', 'Bracket', 'Road to the Grand Final'], ['info', 'Rules', 'Points and match rules']];
   return `${champ}
-  ${live.length ? `<h2><span class="dot-live"></span> Live now</h2><div class="grid g3">${live.map(matchCard).join('')}</div>` : ''}
+  ${live.length ? `<div class="ov-head"><h2><span class="dot-live"></span> Live now</h2>${more('#/schedule?stage=' + sIdx(live[0].st), 'All matches')}</div><div class="grid g3">${live.map(matchCard).join('')}</div>` : ''}
+  <div class="ov-head"><h2>Tournament path</h2>${more('#/bracket', 'Full bracket')}</div>
+  <div class="ov-path">${pathCards}</div>
   <div class="grid ov">
     <div>
-      <h2>${st && st.status !== 'draft' ? 'Top teams · ' + st.name : 'Get ready'}</h2>
-      ${ranking.length ? `<div class="card lb"><div class="tw"><table><thead><tr><th>#</th><th>Team</th><th>Group</th><th>${BOOYAH}</th><th>Kills</th><th>Total</th></tr></thead><tbody>
-        ${ranking.map((r, i) => `<tr class="${fxClass(r.teamId).trim()}"><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div>
-        <div class="row" style="margin-top:10px"><a class="btn ghost small" href="#/leaderboard">Full leaderboard →</a></div></div>` : `<div class="grid g2">${countdownCard() || '<div class="card glass"><div class="eyebrow">Status</div><div class="prize" style="font-size:26px">Groups coming soon</div></div>'}
-          <div class="card glass"><div class="eyebrow">Slots</div><div class="prize" style="font-size:30px">${usedSlots()}<span class="muted" style="font-size:16px"> / ${S.settings.slots}</span></div><div class="bar" style="margin:10px 0"><i style="width:${Math.min(100, usedSlots() / S.settings.slots * 100)}%"></i></div>${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register your team</a>' : ''}</div></div>`}
-      <h2>${upcoming.length ? 'Upcoming matches' : recent.length ? 'Latest results' : 'Matches'}</h2>
+      <div class="ov-head"><h2>${upcoming.length ? 'Upcoming matches' : recent.length ? 'Latest results' : 'Matches'}</h2>${S.stages.length ? more('#/schedule' + (st ? '?stage=' + sIdx(st) : ''), 'All matches') : ''}</div>
       ${upcoming.length || recent.length ? `<div class="grid g2">${(upcoming.length ? upcoming : recent).map(matchCard).join('')}</div>` : '<p class="muted">The schedule appears when groups are published.</p>'}
+      ${groupCards ? `<div class="ov-head"><h2>Groups · ${esc(st.name)}</h2>${more('#/groups', 'Group Stage')}</div><div class="grid g2">${groupCards}</div>${groups.length > 8 ? `<p class="small muted" style="margin-top:8px">+${groups.length - 8} more groups in ${more('#/groups', 'Group Stage')}</p>` : ''}` : ''}
+      <div class="ov-head"><h2>${st && st.status !== 'draft' ? 'Top teams · ' + esc(st.name) : 'Get ready'}</h2>${ranking.length ? more('#/leaderboard', 'Full standings') : ''}</div>
+      ${ranking.length ? `<div class="card lb"><div class="tw"><table><thead><tr><th>#</th><th>Team</th><th>Group</th><th>${BOOYAH}</th><th>Kills</th><th>Total</th></tr></thead><tbody>
+        ${ranking.map((r, i) => `<tr class="${fxClass(r.teamId).trim()}"><td class="rk">${i + 1}</td><td>${tname(r.teamId)}</td><td>${GL(r.group)}</td><td>${r.booyahs}</td><td>${r.kills}</td><td><b>${r.points}</b></td></tr>`).join('')}</tbody></table></div></div>` : `<div class="grid g2">${countdownCard() || '<div class="card glass"><div class="eyebrow">Status</div><div class="prize" style="font-size:26px">Groups coming soon</div></div>'}
+          <div class="card glass"><div class="eyebrow">Slots</div><div class="prize" style="font-size:30px">${usedSlots()}<span class="muted" style="font-size:16px"> / ${S.settings.slots}</span></div><div class="bar" style="margin:10px 0"><i style="width:${Math.min(100, usedSlots() / S.settings.slots * 100)}%"></i></div>${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register your team</a>' : ''}</div></div>`}
     </div>
     <div>
+      <h2>Quick links</h2>
+      <div class="card ov-links">${links.map(([h, l, d]) => `<a href="#/${h}"><b>${l}</b><span class="small muted">${d}</span><i aria-hidden="true">→</i></a>`).join('')}</div>
       <h2>Top performers</h2>
       <div class="grid">${perf('Most kills', 'kills', 'kills')}${perf('Most Booyahs', 'booyahs', '🏆')}</div>
       <div class="card glass prize-card" style="margin-top:14px"><div class="eyebrow">Prize pool</div><div class="prize">${esc(S.settings.prize || 'Free entry')}</div><a class="small" href="#/info">Rules & points →</a></div>

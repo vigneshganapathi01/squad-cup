@@ -1,0 +1,104 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { FormEvent, useState } from 'react';
+import { api, ApiError, setAccessToken } from '@/lib/api';
+import { markTeamDevice } from '@/lib/team-flag';
+
+/** Login cards of the demo: "My Team" (app.js viewMyTeamLogin) and "Staff login" (viewStaff). */
+export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [resetMsg, setResetMsg] = useState('');
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const login = String(f.get('email') ?? '').trim();
+    const password = String(f.get('password') ?? '');
+    setBusy(true);
+    setError('');
+    try {
+      const body = kind === 'team' ? { login, password } : { email: login, password };
+      const r = await api<{ accessToken: string }>(`/auth/${kind}/login`, { method: 'POST', json: body });
+      setAccessToken(r.accessToken);
+      if (kind === 'team') markTeamDevice();
+      router.push(kind === 'team' ? '/team' : '/admin');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Something went wrong.');
+      setBusy(false);
+    }
+  }
+
+  async function forgot(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
+    try {
+      const r = await api<{ message: string }>('/auth/team/forgot-password', { method: 'POST', json: { email } });
+      // Emails are queued but not sent yet (the sender comes in a later phase), so don't promise one.
+      void r;
+      setResetMsg('Your request is saved. Password emails are not switched on yet, so please contact the organiser to get your login.');
+    } catch (err) {
+      setResetMsg(err instanceof ApiError ? err.message : 'Something went wrong.');
+    }
+  }
+
+  if (kind === 'staff')
+    return (
+      <div className="card" style={{ maxWidth: 420, margin: 'auto' }}>
+        <h1>Staff login</h1>
+        {error ? <div className="errors">{error}</div> : null}
+        <form onSubmit={submit}>
+          <label>Email</label>
+          <input name="email" type="email" required autoComplete="username" />
+          <label>Password</label>
+          <input name="password" type="password" required autoComplete="current-password" />
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn" disabled={busy}>
+              {busy ? 'Signing in…' : 'Sign in'}
+            </button>
+          </div>
+        </form>
+        <details style={{ marginTop: 14 }}>
+          <summary className="small">Forgot password?</summary>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            Ask the tournament owner to send you a new set-password link.
+          </p>
+        </details>
+      </div>
+    );
+
+  return (
+    <div className="card glass" style={{ maxWidth: 420, margin: 'auto' }}>
+      <h1>My Team</h1>
+      <p className="sub">Log in with the captain&apos;s email or your Team ID, and your password.</p>
+      {error ? <div className="errors">{error}</div> : null}
+      <form onSubmit={submit}>
+        <label>Captain email or Team ID</label>
+        <input name="email" type="text" required autoComplete="username" placeholder="captain@email.com or FF-0001" />
+        <label>Password</label>
+        <input name="password" type="password" required autoComplete="current-password" />
+        <div className="row" style={{ marginTop: 14 }}>
+          <button className="btn" disabled={busy}>
+            {busy ? 'Logging in…' : 'Log in'}
+          </button>
+        </div>
+      </form>
+      <details style={{ marginTop: 16 }} open={!!resetMsg || undefined}>
+        <summary className="small">Forgot or didn&apos;t get the password?</summary>
+        <form onSubmit={forgot} style={{ marginTop: 8 }}>
+          <label>Captain email</label>
+          <input name="email" type="email" required />
+          <div className="row" style={{ marginTop: 10 }}>
+            <button className="btn ghost small">Email me a link to set a password</button>
+          </div>
+        </form>
+        {resetMsg ? (
+          <p className="small" style={{ marginTop: 8 }}>
+            {resetMsg}
+          </p>
+        ) : null}
+      </details>
+    </div>
+  );
+}

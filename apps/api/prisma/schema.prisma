@@ -1,0 +1,803 @@
+// Justice Arena: PostgreSQL schema (Supabase project "squad-cup"), in its own Postgres schema "arena".
+// The old site's tables (schema "public") are never read or changed by this app.
+// Rules for this file:
+//  - All times are stored as timestamptz(3) (UTC instants).
+//  - JSON is used only for config blobs and raw OCR output, never for relationships.
+//  - "Active" uniqueness (a UID, mobile or name may be used once among teams that are not
+//    rejected/withdrawn) uses nullable "active*" columns the app fills in: Postgres allows many NULLs
+//    in a UNIQUE index, so rejected/withdrawn rows set them to NULL and stop counting.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["arena"]
+}
+
+// ───────────────────────── Staff identity and permissions ─────────────────────────
+
+model User {
+  id           String    @id @default(uuid()) @db.Char(36)
+  email        String    @unique @db.VarChar(191)
+  name         String    @db.VarChar(80)
+  passwordHash String?   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean   @default(true) @map("is_active")
+  failedLogins Int       @default(0) @map("failed_logins")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles               UserRole[]
+  refreshTokens       RefreshToken[]
+  actionTokens        ActionToken[]
+  wildcardInvites     WildcardInvite[]
+  answeredComplaints  Complaint[]       @relation("ComplaintAnsweredBy")
+  reviewedSubmissions MatchSubmission[] @relation("SubmissionReviewedBy")
+
+  @@map("users")
+  @@schema("arena")
+}
+
+model Role {
+  id          String   @id @db.VarChar(40) // e.g. super_admin, tournament_admin, result_reviewer, room_creator
+  name        String   @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+  @@schema("arena")
+}
+
+model Permission {
+  id          String @id @db.VarChar(60) // e.g. registration.approve
+  description String @db.VarChar(255)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+  @@schema("arena")
+}
+
+model UserRole {
+  userId       String  @map("user_id") @db.Char(36)
+  roleId       String  @map("role_id") @db.VarChar(40)
+  /// Optional scope: the role applies to this tournament only. NULL = all tournaments.
+  tournamentId String? @map("tournament_id") @db.VarChar(40)
+  id           Int     @id @default(autoincrement())
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role        @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, tournamentId])
+  @@map("user_roles")
+  @@schema("arena")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.VarChar(40)
+  permissionId String @map("permission_id") @db.VarChar(60)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+  @@schema("arena")
+}
+
+enum SubjectType {
+  STAFF
+  TEAM
+
+  @@schema("arena")
+}
+
+/// Rotating refresh tokens. Only a SHA-256 hash is stored. Reuse of a rotated token revokes the whole family.
+model RefreshToken {
+  id          String      @id @default(uuid()) @db.Char(36)
+  subjectType SubjectType @map("subject_type")
+  userId      String?     @map("user_id") @db.Char(36)
+  teamId      String?     @map("team_id") @db.VarChar(40)
+  tokenHash   String      @unique @map("token_hash") @db.Char(64)
+  familyId    String      @map("family_id") @db.Char(36)
+  expiresAt   DateTime    @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime?   @map("revoked_at") @db.Timestamptz(3)
+  replacedBy  String?     @map("replaced_by") @db.Char(36)
+  userAgent   String?     @map("user_agent") @db.VarChar(255)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([teamId])
+  @@map("refresh_tokens")
+  @@schema("arena")
+}
+
+enum ActionTokenKind {
+  SET_PASSWORD
+  RESET_PASSWORD
+
+  @@schema("arena")
+}
+
+/// One-time links sent by email (set or reset a password). Only the hash is stored.
+model ActionToken {
+  id        String          @id @default(uuid()) @db.Char(36)
+  kind      ActionTokenKind
+  tokenHash String          @unique @map("token_hash") @db.Char(64)
+  userId    String?         @map("user_id") @db.Char(36)
+  teamId    String?         @map("team_id") @db.VarChar(40)
+  expiresAt DateTime        @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime?       @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@map("action_tokens")
+  @@schema("arena")
+}
+
+// ───────────────────────── Games, tournaments, scoring ─────────────────────────
+
+enum MatchType {
+  BATTLE_ROYALE
+  HEAD_TO_HEAD
+
+  @@schema("arena")
+}
+
+model Game {
+  id         String    @id @db.VarChar(40) // e.g. free-fire
+  name       String    @db.VarChar(80)
+  teamSize   Int       @map("team_size")
+  maxSubs    Int       @default(1) @map("max_subs")
+  lobbySize  Int       @map("lobby_size")
+  matchType  MatchType @map("match_type")
+  /// Regex the in-game player ID must match, e.g. ^\d{8,12}$ for Free Fire UIDs.
+  uidPattern String    @map("uid_pattern") @db.VarChar(120)
+  uidLabel   String    @map("uid_label") @db.VarChar(40)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournaments     Tournament[]
+  scoringProfiles ScoringProfile[]
+
+  @@map("games")
+  @@schema("arena")
+}
+
+model ScoringProfile {
+  id              String   @id @default(uuid()) @db.Char(36)
+  gameId          String   @map("game_id") @db.VarChar(40)
+  name            String   @db.VarChar(80)
+  /// Placement points by rank, e.g. [12,9,8,7,6,5,4,3,2,1,0,0]
+  placementPoints Json     @map("placement_points")
+  pointsPerKill   Int      @default(1) @map("points_per_kill")
+  winPoints       Int      @default(0) @map("win_points")
+  drawPoints      Int      @default(0) @map("draw_points")
+  /// Ordered tie-break keys understood by the engine.
+  tieBreaks       Json     @map("tie_breaks")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  game        Game         @relation(fields: [gameId], references: [id])
+  tournaments Tournament[]
+  stages      Stage[]
+
+  @@map("scoring_profiles")
+  @@schema("arena")
+}
+
+enum TournamentStatus {
+  DRAFT
+  REGISTRATION
+  RUNNING
+  FINISHED
+  ARCHIVED
+
+  @@schema("arena")
+}
+
+model Tournament {
+  id               String           @id @db.VarChar(40)
+  gameId           String           @map("game_id") @db.VarChar(40)
+  slug             String           @unique @db.VarChar(80)
+  name             String           @db.VarChar(120)
+  organiser        String?          @db.VarChar(120)
+  status           TournamentStatus @default(DRAFT)
+  /// Total paid/normal slots (a multiple of 12 for battle royale).
+  capacity         Int
+  wildcardSlots    Int              @default(0) @map("wildcard_slots")
+  regOpen          Boolean          @default(false) @map("reg_open")
+  regOpensAt       DateTime?        @map("reg_opens_at") @db.Timestamptz(3)
+  regClosesAt      DateTime?        @map("reg_closes_at") @db.Timestamptz(3)
+  /// When the first match starts (shown as the countdown on the public page).
+  startsAt         DateTime?        @map("starts_at") @db.Timestamptz(3)
+  /// Team code prefix, e.g. FF -> FF-0001
+  codePrefix       String           @default("FF") @map("code_prefix") @db.VarChar(8)
+  nextTeamNo       Int              @default(1) @map("next_team_no")
+  scoringProfileId String?          @map("scoring_profile_id") @db.Char(36)
+  /// Format/template settings (template id, per-stage counts…) – read by the engine.
+  formatConfig     Json?            @map("format_config")
+  prizePool        String?          @map("prize_pool") @db.VarChar(80)
+  rules            String?          @db.Text
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  game            Game             @relation(fields: [gameId], references: [id])
+  scoringProfile  ScoringProfile?  @relation(fields: [scoringProfileId], references: [id])
+  teams           Team[]
+  members         TeamMember[]
+  wildcardInvites WildcardInvite[]
+  stages          Stage[]
+  staffRoles      UserRole[]
+  announcements   Announcement[]
+  ads             Ad[]
+  complaints      Complaint[]
+
+  @@index([status])
+  @@map("tournaments")
+  @@schema("arena")
+}
+
+// ───────────────────────── Teams (captain login) ─────────────────────────
+
+enum TeamEntry {
+  SLOT
+  WILDCARD
+
+  @@schema("arena")
+}
+
+enum TeamStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WAITLIST
+  WITHDRAWN
+
+  @@schema("arena")
+}
+
+/// A team's entry in one tournament (same as today: one row per tournament entry).
+model Team {
+  id               String     @id @db.VarChar(40)
+  tournamentId     String     @map("tournament_id") @db.VarChar(40)
+  code             String     @db.VarChar(20) // FF-0001
+  name             String     @db.VarChar(30)
+  /// lower(name) while the team is active, NULL when rejected/withdrawn.
+  activeName       String?    @map("active_name") @db.VarChar(30)
+  logoKey          String?    @map("logo_key") @db.VarChar(255) // Object Storage key
+  entry            TeamEntry  @default(SLOT)
+  status           TeamStatus @default(PENDING)
+  slotNo           Int?       @map("slot_no")
+  /// slot_no while it holds a slot (PENDING/APPROVED SLOT entry), else NULL.
+  activeSlotNo     Int?       @map("active_slot_no")
+  source           String     @default("form") @db.VarChar(20) // form | invite | admin | import
+  /// Captain login email (lower case).
+  loginEmail       String     @map("login_email") @db.VarChar(191)
+  /// login_email while active, else NULL (one active team per captain email per tournament).
+  activeLoginEmail String?    @map("active_login_email") @db.VarChar(191)
+  passwordHash     String?    @map("password_hash") @db.VarChar(255)
+  failedLogins     Int        @default(0) @map("failed_logins")
+  lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(3)
+  decidedAt        DateTime?  @map("decided_at") @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tournament    Tournament          @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  members       TeamMember[]
+  refreshTokens RefreshToken[]
+  actionTokens  ActionToken[]
+  invite        WildcardInvite?
+  groupEntries  GroupTeam[]
+  checkins      MatchCheckin[]
+  results       MatchResult[]
+  submissions   MatchSubmission[]
+  complaints    Complaint[]
+  subRequests   SubstituteRequest[]
+
+  @@unique([tournamentId, code])
+  @@unique([tournamentId, activeName])
+  @@unique([tournamentId, activeSlotNo])
+  @@unique([tournamentId, activeLoginEmail])
+  @@index([loginEmail])
+  @@index([tournamentId, status])
+  @@map("teams")
+  @@schema("arena")
+}
+
+/// Players of a team. Slot 1 = captain, 2–4 = players, 5+ = substitutes.
+model TeamMember {
+  id                 String   @id @default(uuid()) @db.Char(36)
+  teamId             String   @map("team_id") @db.VarChar(40)
+  tournamentId       String   @map("tournament_id") @db.VarChar(40)
+  slot               Int
+  isCaptain          Boolean  @default(false) @map("is_captain")
+  isSub              Boolean  @default(false) @map("is_sub")
+  ign                String   @db.VarChar(20) // In Game Name
+  gameUid            String   @map("game_uid") @db.VarChar(20)
+  mobile             String   @db.VarChar(15)
+  email              String?  @db.VarChar(191)
+  /// tournament_id while the team is active, else NULL – drives the "used once per tournament" rules.
+  activeTournamentId String?  @map("active_tournament_id") @db.VarChar(40)
+  /// lower(trim(ign)) while active, else NULL.
+  activeIgn          String?  @map("active_ign") @db.VarChar(20)
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  team          Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tournament    Tournament          @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  playerResults MatchPlayerResult[]
+
+  @@unique([teamId, slot])
+  @@unique([activeTournamentId, gameUid])
+  @@unique([activeTournamentId, mobile])
+  @@unique([activeTournamentId, activeIgn])
+  @@index([tournamentId])
+  @@map("team_members")
+  @@schema("arena")
+}
+
+enum InviteStatus {
+  OPEN
+  USED
+  REVOKED
+
+  @@schema("arena")
+}
+
+model WildcardInvite {
+  id           String       @id @default(uuid()) @db.Char(36)
+  tournamentId String       @map("tournament_id") @db.VarChar(40)
+  tokenHash    String       @unique @map("token_hash") @db.Char(64)
+  label        String?      @db.VarChar(80)
+  email        String?      @db.VarChar(191)
+  status       InviteStatus @default(OPEN)
+  teamId       String?      @unique @map("team_id") @db.VarChar(40)
+  createdById  String?      @map("created_by_id") @db.Char(36)
+  emailedAt    DateTime?    @map("emailed_at") @db.Timestamptz(3)
+  usedAt       DateTime?    @map("used_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  team       Team?      @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  createdBy  User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([tournamentId, status])
+  @@map("wildcard_invites")
+  @@schema("arena")
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@schema("arena")
+}
+
+model SubstituteRequest {
+  id        String        @id @default(uuid()) @db.Char(36)
+  teamId    String        @map("team_id") @db.VarChar(40)
+  slot      Int
+  ign       String        @db.VarChar(20)
+  gameUid   String        @map("game_uid") @db.VarChar(20)
+  mobile    String        @db.VarChar(15)
+  email     String?       @db.VarChar(191)
+  reason    String?       @db.VarChar(255)
+  status    RequestStatus @default(PENDING)
+  decidedAt DateTime?     @map("decided_at") @db.Timestamptz(3)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, status])
+  @@map("substitute_requests")
+  @@schema("arena")
+}
+
+// ───────────────────────── Stages, groups, matches ─────────────────────────
+
+enum StageFormat {
+  BR_GROUPS
+  ROUND_ROBIN
+  SINGLE_ELIM
+  DOUBLE_ELIM
+  CS_KNOCKOUT
+
+  @@schema("arena")
+}
+
+enum StageStatus {
+  PLANNED
+  LIVE
+  DONE
+
+  @@schema("arena")
+}
+
+model Stage {
+  id               String      @id @default(uuid()) @db.Char(36)
+  tournamentId     String      @map("tournament_id") @db.VarChar(40)
+  order            Int
+  name             String      @db.VarChar(80)
+  format           StageFormat @default(BR_GROUPS)
+  status           StageStatus @default(PLANNED)
+  isFinal          Boolean     @default(false) @map("is_final")
+  matchesPerGroup  Int         @default(6) @map("matches_per_group")
+  bestOf           Int?        @map("best_of")
+  qualifyTop       Int?        @map("qualify_top")
+  wildcardsJoin    Int         @default(0) @map("wildcards_join")
+  scoringProfileId String?     @map("scoring_profile_id") @db.Char(36)
+  /// Engine-specific extras (lanes, pairing tiers…).
+  config           Json?
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament     Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  scoringProfile ScoringProfile? @relation(fields: [scoringProfileId], references: [id])
+  groups         StageGroup[]
+  matches        Match[]
+
+  @@unique([tournamentId, order])
+  @@map("stages")
+  @@schema("arena")
+}
+
+model StageGroup {
+  id      String @id @default(uuid()) @db.Char(36)
+  stageId String @map("stage_id") @db.Char(36)
+  label   String @db.VarChar(20) // A, B, C… or a lobby/pair label
+
+  stage   Stage       @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  teams   GroupTeam[]
+  matches Match[]
+
+  @@unique([stageId, label])
+  @@map("stage_groups")
+  @@schema("arena")
+}
+
+model GroupTeam {
+  groupId String @map("group_id") @db.Char(36)
+  stageId String @map("stage_id") @db.Char(36)
+  teamId  String @map("team_id") @db.VarChar(40)
+  seed    Int?
+
+  group StageGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  team  Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, teamId])
+  /// A team plays in one group per stage.
+  @@unique([stageId, teamId])
+  @@map("group_teams")
+  @@schema("arena")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  CHECKIN
+  LIVE
+  DONE
+  SKIPPED
+
+  @@schema("arena")
+}
+
+enum ResultStatus {
+  NONE
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SKIPPED
+
+  @@schema("arena")
+}
+
+model Match {
+  id           String       @id @default(uuid()) @db.Char(36)
+  stageId      String       @map("stage_id") @db.Char(36)
+  groupId      String?      @map("group_id") @db.Char(36)
+  gameNo       Int          @map("game_no")
+  map          String?      @db.VarChar(40)
+  status       MatchStatus  @default(SCHEDULED)
+  resultStatus ResultStatus @default(NONE) @map("result_status")
+  scheduledAt  DateTime?    @map("scheduled_at") @db.Timestamptz(3)
+  startedAt    DateTime?    @map("started_at") @db.Timestamptz(3)
+  approvedAt   DateTime?    @map("approved_at") @db.Timestamptz(3)
+  approvedById String?      @map("approved_by_id") @db.Char(36)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  stage       Stage             @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  group       StageGroup?       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  room        MatchRoom?
+  checkins    MatchCheckin[]
+  submissions MatchSubmission[]
+  results     MatchResult[]
+  ocrJobs     OcrJob[]
+  complaints  Complaint[]
+
+  @@unique([stageId, groupId, gameNo])
+  @@index([status])
+  @@map("matches")
+  @@schema("arena")
+}
+
+model MatchRoom {
+  matchId      String    @id @map("match_id") @db.Char(36)
+  roomId       String    @map("room_id") @db.VarChar(40)
+  roomPassword String    @map("room_password") @db.VarChar(40)
+  releasedAt   DateTime? @map("released_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@map("match_rooms")
+  @@schema("arena")
+}
+
+model MatchCheckin {
+  matchId String   @map("match_id") @db.Char(36)
+  teamId  String   @map("team_id") @db.VarChar(40)
+  at      DateTime @default(now()) @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, teamId])
+  @@map("match_checkins")
+  @@schema("arena")
+}
+
+enum SubmissionStatus {
+  RECEIVED
+  PROCESSING
+  NEEDS_REVIEW
+  APPROVED
+  REJECTED
+
+  @@schema("arena")
+}
+
+/// A result submission (screenshots from staff or a captain). Never changes standings on its own.
+model MatchSubmission {
+  id           String           @id @default(uuid()) @db.Char(36)
+  matchId      String           @map("match_id") @db.Char(36)
+  teamId       String?          @map("team_id") @db.VarChar(40) // set when a captain submits
+  submittedBy  String?          @map("submitted_by") @db.Char(36) // staff user id
+  status       SubmissionStatus @default(RECEIVED)
+  /// Object Storage keys of the screenshots.
+  screenshots  Json
+  /// The reviewed result before approval.
+  draft        Json?
+  reviewedById String?          @map("reviewed_by_id") @db.Char(36)
+  reviewedAt   DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team       Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  reviewedBy User?    @relation("SubmissionReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  ocrJobs    OcrJob[]
+
+  @@index([matchId])
+  @@map("match_submissions")
+  @@schema("arena")
+}
+
+/// Approved result per team per match – the only source for standings.
+model MatchResult {
+  id        String   @id @default(uuid()) @db.Char(36)
+  matchId   String   @map("match_id") @db.Char(36)
+  teamId    String   @map("team_id") @db.VarChar(40)
+  place     Int?
+  kills     Int      @default(0)
+  /// Head-to-head games (ClashSquad): rounds won.
+  rounds    Int?
+  noShow    Boolean  @default(false) @map("no_show")
+  source    String   @default("manual") @db.VarChar(20) // manual | ocr
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  match   Match               @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team    Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  players MatchPlayerResult[]
+
+  @@unique([matchId, teamId])
+  @@unique([matchId, place])
+  @@map("match_results")
+  @@schema("arena")
+}
+
+model MatchPlayerResult {
+  id            String  @id @default(uuid()) @db.Char(36)
+  matchResultId String  @map("match_result_id") @db.Char(36)
+  memberId      String? @map("member_id") @db.Char(36) // NULL for an admin-confirmed substitute
+  subName       String? @map("sub_name") @db.VarChar(40)
+  kills         Int     @default(0)
+  ocrText       String? @map("ocr_text") @db.VarChar(80)
+  ocrConfidence Float?  @map("ocr_confidence")
+  verified      Boolean @default(false)
+
+  result MatchResult @relation(fields: [matchResultId], references: [id], onDelete: Cascade)
+  member TeamMember? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([matchResultId])
+  @@map("match_player_results")
+  @@schema("arena")
+}
+
+// ───────────────────────── OCR ─────────────────────────
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+
+  @@schema("arena")
+}
+
+model OcrJob {
+  id             String    @id @default(uuid()) @db.Char(36)
+  /// sha256(match id + screenshot hashes) – the same upload is never processed twice.
+  idempotencyKey String    @unique @map("idempotency_key") @db.Char(64)
+  matchId        String    @map("match_id") @db.Char(36)
+  submissionId   String?   @map("submission_id") @db.Char(36)
+  engine         String    @default("paddleocr") @db.VarChar(30)
+  status         JobStatus @default(QUEUED)
+  attempts       Int       @default(0)
+  error          String?   @db.VarChar(500)
+  /// Raw engine output, kept for audit and re-checking.
+  rawOutput      Json?     @map("raw_output")
+  durationMs     Int?      @map("duration_ms")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt     DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  match      Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  submission MatchSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+
+  @@index([matchId])
+  @@map("ocr_jobs")
+  @@schema("arena")
+}
+
+// ───────────────────────── Communication ─────────────────────────
+
+enum Channel {
+  EMAIL
+  WHATSAPP
+
+  @@schema("arena")
+}
+
+enum OutboxStatus {
+  PENDING
+  SENDING
+  SENT
+  FAILED
+
+  @@schema("arena")
+}
+
+/// Messages waiting to be sent. Written in the same transaction as the change that causes them;
+/// the BullMQ worker sends them (Brevo / Meta WhatsApp) and retries.
+model MessageOutbox {
+  id             String       @id @default(uuid()) @db.Char(36)
+  idempotencyKey String       @unique @map("idempotency_key") @db.VarChar(120)
+  channel        Channel
+  toAddress      String       @map("to_address") @db.VarChar(191)
+  template       String       @db.VarChar(60)
+  /// Template values. Never holds passwords; one-time links are stored only as hashes elsewhere,
+  /// so the link itself is built by the worker from a short-lived reference.
+  payload        Json
+  status         OutboxStatus @default(PENDING)
+  attempts       Int          @default(0)
+  lastError      String?      @map("last_error") @db.VarChar(500)
+  providerId     String?      @map("provider_id") @db.VarChar(120)
+  sendAfter      DateTime     @default(now()) @map("send_after") @db.Timestamptz(3)
+  sentAt         DateTime?    @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, sendAfter])
+  @@map("message_outbox")
+  @@schema("arena")
+}
+
+model Announcement {
+  id           String    @id @default(uuid()) @db.Char(36)
+  tournamentId String    @map("tournament_id") @db.VarChar(40)
+  title        String    @db.VarChar(120)
+  body         String    @db.Text
+  publishedAt  DateTime? @map("published_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@map("announcements")
+  @@schema("arena")
+}
+
+enum ComplaintStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+
+  @@schema("arena")
+}
+
+model Complaint {
+  id            String          @id @default(uuid()) @db.Char(36)
+  tournamentId  String          @map("tournament_id") @db.VarChar(40)
+  teamId        String          @map("team_id") @db.VarChar(40)
+  matchId       String?         @map("match_id") @db.Char(36)
+  reason        String          @db.VarChar(1000)
+  screenshotKey String?         @map("screenshot_key") @db.VarChar(255)
+  status        ComplaintStatus @default(OPEN)
+  answer        String?         @db.VarChar(1000)
+  answeredById  String?         @map("answered_by_id") @db.Char(36)
+  answeredAt    DateTime?       @map("answered_at") @db.Timestamptz(3)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  team       Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  match      Match?     @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  answeredBy User?      @relation("ComplaintAnsweredBy", fields: [answeredById], references: [id], onDelete: SetNull)
+
+  @@index([tournamentId, status])
+  @@map("complaints")
+  @@schema("arena")
+}
+
+model Ad {
+  id           String    @id @default(uuid()) @db.Char(36)
+  tournamentId String?   @map("tournament_id") @db.VarChar(40)
+  sponsor      String?   @db.VarChar(80)
+  message      String?   @db.VarChar(300)
+  mediaKey     String?   @map("media_key") @db.VarChar(255)
+  mediaType    String?   @map("media_type") @db.VarChar(20) // image | video
+  linkUrl      String?   @map("link_url") @db.VarChar(255)
+  isActive     Boolean   @default(true) @map("is_active")
+  startsAt     DateTime? @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  @@map("ads")
+  @@schema("arena")
+}
+
+// ───────────────────────── Audit ─────────────────────────
+
+/// Every admin write and every security event. Append-only from the app.
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now()) @db.Timestamptz(3)
+  actorType String   @map("actor_type") @db.VarChar(10) // staff | team | public | system
+  actorId   String?  @map("actor_id") @db.VarChar(40)
+  action    String   @db.VarChar(60) // e.g. team.registered, registration.approved
+  entity    String?  @db.VarChar(40)
+  entityId  String?  @map("entity_id") @db.VarChar(40)
+  summary   String?  @db.VarChar(255)
+  before    Json?
+  after     Json?
+  ip        String?  @db.VarChar(45)
+
+  @@index([entity, entityId])
+  @@index([at])
+  @@map("audit_logs")
+  @@schema("arena")
+}

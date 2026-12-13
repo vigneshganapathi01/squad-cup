@@ -1,0 +1,10 @@
+# Builds the API image on Google Cloud Build. Run from the repo root:
+#   gcloud builds submit --config infrastructure/deployment/cloudbuild-api.yaml --project don-justice-ocr .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-f', 'infrastructure/docker/api.Dockerfile', '-t', '${_IMAGE}', '.']
+images: ['${_IMAGE}']
+substitutions:
+  _IMAGE: asia-south1-docker.pkg.dev/don-justice-ocr/justice/api:latest
+options:
+  logging: CLOUD_LOGGING_ONLY

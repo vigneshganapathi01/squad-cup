@@ -1,0 +1,24 @@
+{
+  "name": "justice-arena",
+  "private": true,
+  "description": "Justice Arena: tournament platform (new stack). Legacy site stays in prototype/, demo/, squad-cup-demo-site/ until cutover.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "dev:api": "npm run start:dev -w @justice/api",
+    "dev:web": "npm run dev -w @justice/web",
+    "db:generate": "npm run db:generate -w @justice/api",
+    "db:validate": "npm run db:validate -w @justice/api",
+    "dev:preview-api": "npm run preview-api -w @justice/web",
+    "db:local": "npm run db:local -w @justice/api",
+    "dev:api:local": "npm run dev:local -w @justice/api"
+  }
+}

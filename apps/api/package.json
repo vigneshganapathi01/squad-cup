@@ -1,0 +1,49 @@
+{
+  "name": "@justice/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NestJS API: REST + (later) Socket.IO and the BullMQ worker. Supabase Postgres (schema arena) through Prisma.",
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "node dist/prisma/seed.js",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
+    "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
+    "start": "node --enable-source-maps dist/src/main.js",
+    "start:dev": "npm run build && node --enable-source-maps --env-file-if-exists=.env dist/src/main.js",
+    "test": "npm run build && tsc -p tsconfig.test.json && node --test --enable-source-maps \"dist-test/**/*.spec.js\"",
+    "db:local": "node dev/local-db.mjs",
+    "db:local:seed": "npm run build && node dev/local-seed.mjs",
+    "dev:local": "npm run build && node --enable-source-maps dev/local-api.mjs"
+  },
+  "dependencies": {
+    "@justice/engine": "*",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/jwt": "12.0.5",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/throttler": "6.8.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "argon2": "0.45.3",
+    "cookie-parser": "1.4.7",
+    "helmet": "9.0.0",
+    "pg": "8.23.1",
+    "prisma": "7.10.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite-socket": "0.3.3",
+    "@nestjs/testing": "12.6.3",
+    "@types/cookie-parser": "^1.4.9",
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "typescript": "6.0.3"
+  }
+}

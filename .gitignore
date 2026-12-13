@@ -5,3 +5,11 @@ node_modules
 ocr-service/.venv
 *.raw.json
 __pycache__
+
+# New stack
+.next
+dist
+next-env.d.ts
+*.tsbuildinfo
+apps/api/src/generated
+coverage
