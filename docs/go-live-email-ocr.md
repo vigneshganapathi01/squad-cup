@@ -2,10 +2,19 @@
 
 Written 14 Dec 2026. Nothing in this file has been run yet.
 
-## Where things stand
+## Where things stand (updated 14 Dec 2026, evening)
 
-| | Local copy | Live (justicearena.org) |
-|---|---|---|
+| | Live (justicearena.org) |
+|---|---|
+| Website + API | **New code live** (commit `8684ab4`): templates, standings, bracket, Messages, Complaints, Ads. API revision `justice-api-00004-nq9`. |
+| Screenshot reading | **On.** New reader `justice-ocr` (Mumbai, `https://justice-ocr-qy5sgzlhzq-el.a.run.app`) accepts only the API's key; the API has `OCR_URL` + `OCR_API_KEY` (secret `ocr-api-key`). Not yet tested with a real upload on live (needs an admin login and a published stage). |
+| Email | **Off.** Code is live; it waits for the `brevo-api-key` secret and `EMAIL_FROM` (steps 1, 2 and the email part of step 6). Emails queue in the outbox meanwhile. |
+| Database | No change was needed. |
+
+Steps 3, 4 (for `ocr-api-key`), 5, 6 (OCR part) and 7 are **done**. Still to do: steps 1 and 2 (owner), then the
+`EMAIL_FROM` / `BREVO_API_KEY` command in step 6 and the email part of step 4 (`brevo-api-key` access).
+
+---|---|---|
 | Email | Works (tested against a fake Brevo; 9 email types render) | **Off.** The live API has no Brevo key and no sender address. The email sender code is also not deployed yet. |
 | Screenshot reading | Works (10 teams, 42 players read from a sample in 20 s) | **Off.** The live API has no OCR address. |
 | Database | Works | Works. **No database change is needed.** |
