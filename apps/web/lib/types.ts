@@ -45,6 +45,8 @@ export interface AdminTeam {
   slotNo: number | null;
   source: string;
   loginEmail: string;
+  waOptIn: boolean;
+  hasPassword: boolean;
   createdAt: string;
   members: Member[];
 }

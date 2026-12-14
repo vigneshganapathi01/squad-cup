@@ -35,7 +35,17 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
         html: wrap('Reset your team password', p(`Someone asked to reset the password of <b>${esc(d.teamName)}</b> (${esc(d.code)}).`) + btn(d.link, 'Choose a new password') + p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}. If you did not ask, ignore this email.</span>`)),
       };
     case 'set-password':
-      return { subject: 'Set your password', html: wrap('Set your password', btn(d.link, 'Set password')) };
+      if (!d.teamName) return { subject: 'Set your password', html: wrap('Set your password', btn(d.link, 'Set password')) };
+      return {
+        subject: `${d.tournament}: your team login for ${d.teamName} (Team ID ${d.code})`,
+        html: wrap(
+          'Your team login',
+          p(`Here is the login link for <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>) in <b>${esc(d.tournament)}</b>.`) +
+            p('Set your team password, then log in on My Team with the captain email or Team ID and that password:') +
+            btn(d.link, 'Set team password') +
+            p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}.</span>`),
+        ),
+      };
     case 'team-decision': {
       const s = String(d.status);
       const line =

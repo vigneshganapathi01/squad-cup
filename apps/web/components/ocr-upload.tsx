@@ -3,6 +3,7 @@ import * as E from '@justice/engine';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import type { Competition, CGroup, CMatch, CStage } from '@/lib/competition';
+import type { AdminTeam } from '@/lib/types';
 
 // Admin → Upload screenshots, in the current site's look (prototype/ocr.js). The browser sends the screenshots to
 // OUR API only; the API checks the staff login, asks the OCR service and links names to the registrations.
@@ -56,9 +57,18 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
   const [matchId, setMatchId] = useState('');
   const [teamFix, setTeamFix] = useState<Record<number, string>>({});
   const [pubMsg, setPubMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // The admin's own choices: which registered player a name is ('slot:N' or 'sub'), and rows taken out of the result.
+  const [pickP, setPickP] = useState<Record<string, string>>({});
+  const [dropped, setDropped] = useState<Record<number, boolean>>({});
+  const [roster, setRoster] = useState<Record<string, Array<{ slot: number; ign: string }>>>({});
 
   useEffect(() => {
     api<Competition>(`/admin/tournaments/${tournamentId}/competition`).then(setComp, () => setComp(null));
+    // Registered players of every team, for the "Registered player" choice in the table.
+    api<AdminTeam[]>(`/admin/tournaments/${tournamentId}/teams`).then(
+      (ts) => setRoster(Object.fromEntries(ts.map((t) => [t.id, t.members.map((m) => ({ slot: m.slot, ign: m.ign }))]))),
+      () => setRoster({}),
+    );
   }, [tournamentId]);
   const open: Array<{ st: CStage; g: CGroup; m: CMatch }> = (comp?.stages ?? [])
     .filter((st) => st.status === 'published')
@@ -93,6 +103,8 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
     setRes(null);
     setKills({});
     setOk({});
+    setPickP({});
+    setDropped({});
     try {
       setRes(await api<Result>(`/admin/tournaments/${tournamentId}/ocr/extract`, { method: 'POST', body: form }));
     } catch (e) {
@@ -117,29 +129,39 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
     setPubMsg(null);
     const problems: string[] = [];
     const used = new Set<string>();
-    const results = sorted.map((r) => {
-      const teamId = teamOfRank(r);
-      if (!teamId) problems.push(`#${r.rank}: choose the team`);
-      else if (!target.g.teams.some((t) => t.id === teamId)) problems.push(`#${r.rank}: that team is not in ${target.g.name}`);
-      if (used.has(teamId)) problems.push(`#${r.rank}: a team is used twice`);
-      used.add(teamId);
-      const players = r.players.map((p, j) => {
-        const k = killsOf(r, j);
-        if (k === null || !Number.isInteger(k) || k < 0) problems.push(`#${r.rank}: eliminations missing for ${p.read || 'a player'}`);
-        if (p.alsoIn.length && !p.link) problems.push(`#${r.rank}: ${p.read} is registered for another team`);
-        const slot = p.link?.slot ?? (ok[key(r, j)] ? p.suggestion?.slot : undefined);
-        if (!p.link && !ok[key(r, j)]) problems.push(`#${r.rank}: tick Verified for ${p.read || 'a player'}`);
-        return {
-          slot,
-          subName: slot ? undefined : p.read.slice(0, 40),
-          kills: k ?? 0,
-          ocrText: p.read.slice(0, 80),
-          ocrConfidence: p.conf,
-          verified: !!p.link || !!ok[key(r, j)],
-        };
+    const results = sorted
+      .filter((r) => !dropped[r.rank])
+      .map((r) => {
+        const teamId = teamOfRank(r);
+        if (!teamId) problems.push(`#${r.rank}: choose the team`);
+        else if (!target.g.teams.some((t) => t.id === teamId)) problems.push(`#${r.rank}: that team is not in ${target.g.name}`);
+        if (used.has(teamId)) problems.push(`#${r.rank}: a team is used twice`);
+        used.add(teamId);
+        const slots = new Set<number>();
+        const players = r.players.map((p, j) => {
+          const chosen = pickP[key(r, j)] ?? '';
+          const k = killsOf(r, j);
+          if (k === null || !Number.isInteger(k) || k < 0) problems.push(`#${r.rank}: eliminations missing for ${p.read || 'a player'}`);
+          if (p.alsoIn.length && !p.link) problems.push(`#${r.rank}: ${p.read} is registered for another team`);
+          const slot = chosen.startsWith('slot:')
+            ? Number(chosen.slice(5))
+            : chosen === 'sub'
+              ? undefined
+              : (p.link?.slot ?? (ok[key(r, j)] ? p.suggestion?.slot : undefined));
+          if (!p.link && !chosen && !ok[key(r, j)]) problems.push(`#${r.rank}: tick Verified for ${p.read || 'a player'}`);
+          if (slot && slots.has(slot)) problems.push(`#${r.rank}: player ${slot} is used twice`);
+          if (slot) slots.add(slot);
+          return {
+            slot,
+            subName: slot ? undefined : p.read.slice(0, 40),
+            kills: k ?? 0,
+            ocrText: p.read.slice(0, 80),
+            ocrConfidence: p.conf,
+            verified: !!p.link || !!chosen || !!ok[key(r, j)],
+          };
+        });
+        return { teamId, place: r.rank, players };
       });
-      return { teamId, place: r.rank, players };
-    });
     if (problems.length) return setPubMsg({ ok: false, text: [...new Set(problems)].slice(0, 6).join(' · ') });
     try {
       await api(`/admin/matches/${target.m.id}/results`, { method: 'PUT', json: { results, approve: true, source: 'ocr' } });
@@ -310,6 +332,14 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                         {r.players.length}/4 players · screenshot {r.shot}
                         {r.partial ? ' · cut off' : ''}
                       </div>
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        title="Leave this row out of the result (for example a team from another group, or a row read twice)"
+                        onClick={() => setDropped((d) => ({ ...d, [r.rank]: true }))}
+                      >
+                        Remove row
+                      </button>
                     </td>
                   </>
                 );
@@ -326,6 +356,22 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                     </td>
                   </>
                 );
+                if (dropped[r.rank])
+                  return (
+                    <tbody key={r.rank} className="ocr-grp">
+                      <tr>
+                        <td className="ocr-tcell num">
+                          <b>#{r.rank}</b>
+                        </td>
+                        <td colSpan={8} className="small muted">
+                          Removed: {r.team ? r.team.name : 'team not found'} ({r.players.map((p) => p.read).join(', ')}) is left out of the result.{' '}
+                          <button type="button" className="btn ghost small" onClick={() => setDropped((d) => ({ ...d, [r.rank]: false }))}>
+                            Undo
+                          </button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  );
                 if (!r.players.length)
                   return (
                     <tbody key={r.rank} className="ocr-grp">
@@ -343,7 +389,7 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                     {r.players.map((p, j) => {
                       const conf = Math.round((p.conf || 0) * 100);
                       const sure = !!p.link && !p.killsChecked && Number.isInteger(p.kills);
-                      const verified = ok[key(r, j)];
+                      const verified = ok[key(r, j)] || !!pickP[key(r, j)];
                       return (
                         <tr key={j} className={p.alsoIn.length && !p.link ? 'dup' : !sure && !verified ? 'warn' : ''}>
                           {j ? null : head}
@@ -378,6 +424,24 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                               <span className="muted">Not on this team&apos;s list</span>
                             )}
                             {p.alsoIn.length ? <div className="bad">Registered for {p.alsoIn.map((x) => x.name).join(', ')}</div> : null}
+                            {roster[teamOfRank(r)] ? (
+                              <div>
+                                <select
+                                  aria-label={`Registered player for ${p.read || 'this name'}`}
+                                  value={pickP[key(r, j)] ?? ''}
+                                  onChange={(e) => setPickP((s) => ({ ...s, [key(r, j)]: e.target.value }))}
+                                  style={{ maxWidth: 190 }}
+                                >
+                                  <option value="">{p.link ? 'Keep this link' : 'Choose the player…'}</option>
+                                  {roster[teamOfRank(r)].map((m) => (
+                                    <option key={m.slot} value={`slot:${m.slot}`}>
+                                      {m.slot}. {m.ign}
+                                    </option>
+                                  ))}
+                                  <option value="sub">Substitute (keep the name as read)</option>
+                                </select>
+                              </div>
+                            ) : null}
                           </td>
                           <td>
                             {p.killsCrop ? (

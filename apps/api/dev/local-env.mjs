@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '.local-db');
+// LOCAL_DB_DIR / LOCAL_DB_PORT let a second, separate test database run next to the usual one.
+export const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', process.env.LOCAL_DB_DIR || '.local-db');
 export const PORT = Number(process.env.LOCAL_DB_PORT || 55432);
 
 /** Fills in the environment the API and seed need to use the local database. */

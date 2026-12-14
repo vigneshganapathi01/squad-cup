@@ -6,26 +6,19 @@ import { createPasswordLink } from '../auth/action-links';
 import { can, Principal } from '../auth/principal';
 import { newTeamId } from '../common/crypto';
 import type { Tournament } from '../generated/prisma/client';
-import {
-  Action,
-  buildRoster,
-  decide,
-  Entry,
-  firstFreeSlot,
-  holdsSlot,
-  isActive,
-  RegistrationInput,
-  Status,
-  teamCode,
-} from './registration-rules';
+import { Action, buildRoster, decide, Entry, firstFreeSlot, holdsSlot, isActive, RegistrationInput, Status, teamCode } from './registration-rules';
 
 const ACTIVE = { notIn: ['REJECTED', 'WITHDRAWN'] as Status[] };
 
 export interface CreateOptions {
   entry: Entry;
-  source: 'form' | 'invite' | 'admin';
+  source: 'form' | 'invite' | 'admin' | 'import' | 'demo';
   inviteId?: string;
   ip?: string;
+  /** Admin import / demo teams: allowed while the public form is closed (still not once stages exist). */
+  skipOpenCheck?: boolean;
+  /** Demo teams: no email or WhatsApp (their addresses are fake). */
+  quiet?: boolean;
 }
 
 @Injectable()
@@ -40,9 +33,7 @@ export class RegistrationsService {
   async registerPublic(slug: string, input: RegistrationInput, ip?: string) {
     const t = await this.prisma.tournament.findUnique({ where: { slug } });
     if (!t) throw new NotFoundException('Tournament not found');
-    return this.prisma.$transaction((tx) => this.createTeam(tx, t.id, input, { entry: 'SLOT', source: 'form', ip }), {
-      isolationLevel: 'ReadCommitted',
-    });
+    return this.prisma.$transaction((tx) => this.createTeam(tx, t.id, input, { entry: 'SLOT', source: 'form', ip }), { isolationLevel: 'ReadCommitted' });
   }
 
   /**
@@ -53,7 +44,7 @@ export class RegistrationsService {
   async createTeam(tx: Tx, tournamentId: string, input: RegistrationInput, o: CreateOptions) {
     await tx.$queryRaw`SELECT id FROM arena.tournaments WHERE id = ${tournamentId} FOR UPDATE`;
     const t = await tx.tournament.findUniqueOrThrow({ where: { id: tournamentId }, include: { game: true } });
-    this.assertOpen(t, o.entry);
+    if (!o.skipOpenCheck) this.assertOpen(t, o.entry);
     if (await tx.stage.count({ where: { tournamentId, ...(o.entry === 'WILDCARD' ? { wildcardsJoin: { gt: 0 } } : {}) } })) {
       throw new BadRequestException(o.entry === 'WILDCARD' ? 'Wild Card entries are closed' : 'Registration is closed');
     }
@@ -77,7 +68,10 @@ export class RegistrationsService {
     let status: Status = 'PENDING';
     let slotNo: number | null = null;
     if (o.entry === 'SLOT') {
-      slotNo = firstFreeSlot(teams.flatMap((x) => (x.activeSlotNo ? [x.activeSlotNo] : [])), t.capacity);
+      slotNo = firstFreeSlot(
+        teams.flatMap((x) => (x.activeSlotNo ? [x.activeSlotNo] : [])),
+        t.capacity,
+      );
       if (slotNo === null) status = 'WAITLIST';
     } else if (teams.filter((x) => x.entry === 'WILDCARD').length >= t.wildcardSlots) {
       throw new ConflictException('All Wild Card places are taken');
@@ -99,6 +93,7 @@ export class RegistrationsService {
         source: o.source,
         loginEmail,
         activeLoginEmail: loginEmail,
+        waOptIn: input.waOptIn === true,
         members: {
           create: roster.map((p) => ({
             tournamentId: t.id,
@@ -116,27 +111,21 @@ export class RegistrationsService {
       },
     });
 
-    const link = await createPasswordLink(tx, 'SET_PASSWORD', { teamId: team.id });
-    await this.outbox.queueEmail(tx, {
-      key: `registered:${team.id}`,
-      to: loginEmail,
-      template: 'team-registered',
-      payload: { tournament: t.name, teamName: team.name, code, status, slotNo, link: link.url, expiresAt: link.expiresAt.toISOString() },
-    });
+    const link = o.quiet ? null : await createPasswordLink(tx, 'SET_PASSWORD', { teamId: team.id });
+    if (link)
+      await this.outbox.queueEmail(tx, {
+        key: `registered:${team.id}`,
+        to: loginEmail,
+        template: 'team-registered',
+        teamId: team.id,
+        payload: { tournament: t.name, teamName: team.name, code, status, slotNo, link: link.url, expiresAt: link.expiresAt.toISOString() },
+      });
     await this.audit.log(
       null,
       { action: 'team.registered', entity: 'team', entityId: team.id, summary: `${code} ${team.name} (${o.entry}, ${status})`, ip: o.ip },
       tx,
     );
-    return {
-      id: team.id,
-      code,
-      name: team.name,
-      entry: team.entry,
-      status,
-      slotNo,
-      emailTo: loginEmail.replace(/^(.{2}).*(@.*)$/, '$1•••$2'),
-    };
+    return { id: team.id, code, name: team.name, entry: team.entry, status, slotNo, emailTo: loginEmail.replace(/^(.{2}).*(@.*)$/, '$1•••$2') };
   }
 
   private assertOpen(t: Tournament, entry: Entry) {
@@ -146,10 +135,7 @@ export class RegistrationsService {
     }
     const now = Date.now();
     const open =
-      t.regOpen &&
-      t.status === 'REGISTRATION' &&
-      (!t.regOpensAt || t.regOpensAt.getTime() <= now) &&
-      (!t.regClosesAt || t.regClosesAt.getTime() > now);
+      t.regOpen && t.status === 'REGISTRATION' && (!t.regOpensAt || t.regOpensAt.getTime() <= now) && (!t.regClosesAt || t.regClosesAt.getTime() > now);
     if (!open) throw new BadRequestException('Registration is closed');
   }
 
@@ -157,7 +143,7 @@ export class RegistrationsService {
 
   async list(p: Principal, tournamentId: string, status?: Status) {
     if (!can(p, 'registration.view', tournamentId)) throw new ForbiddenException('You do not have permission for this tournament');
-    return this.prisma.team.findMany({
+    const rows = await this.prisma.team.findMany({
       where: { tournamentId, ...(status ? { status } : {}) },
       orderBy: [{ entry: 'asc' }, { slotNo: 'asc' }, { createdAt: 'asc' }],
       select: {
@@ -169,11 +155,15 @@ export class RegistrationsService {
         slotNo: true,
         source: true,
         loginEmail: true,
+        waOptIn: true,
+        passwordHash: true,
         createdAt: true,
         decidedAt: true,
         members: { orderBy: { slot: 'asc' }, select: { slot: true, isCaptain: true, isSub: true, ign: true, gameUid: true, mobile: true, email: true } },
       },
     });
+    // Never send the hash: only whether the team has set its own password.
+    return rows.map(({ passwordHash, ...x }) => ({ ...x, hasPassword: !!passwordHash }));
   }
 
   /** Approve / reject / withdraw / promote / restore. Every change is audited with before and after. */
@@ -196,7 +186,10 @@ export class RegistrationsService {
             where: { tournamentId: team.tournamentId, activeSlotNo: { not: null }, id: { not: team.id } },
             select: { activeSlotNo: true },
           });
-          const free = firstFreeSlot(used.map((u) => u.activeSlotNo!), team.tournament.capacity);
+          const free = firstFreeSlot(
+            used.map((u) => u.activeSlotNo!),
+            team.tournament.capacity,
+          );
           if (free === null) {
             if (action !== 'RESTORE') throw new ConflictException('No free slot. Reject or withdraw a team first.');
             next = 'WAITLIST';
@@ -236,6 +229,7 @@ export class RegistrationsService {
           key: `decision:${team.id}:${updated.updatedAt.getTime()}`,
           to: team.loginEmail,
           template: 'team-decision',
+          teamId: team.id,
           payload: { tournament: team.tournament.name, teamName: team.name, code: team.code, status: next, slotNo: updated.slotNo, note: note ?? null },
         });
         await this.audit.log(
@@ -267,6 +261,7 @@ export class RegistrationsService {
         entry: true,
         status: true,
         slotNo: true,
+        waOptIn: true,
         tournament: { select: { slug: true, name: true } },
         members: { orderBy: { slot: 'asc' }, select: { slot: true, isCaptain: true, isSub: true, ign: true, gameUid: true, mobile: true, email: true } },
       },

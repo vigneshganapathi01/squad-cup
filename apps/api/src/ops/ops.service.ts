@@ -3,49 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
 import { can, Principal } from '../auth/principal';
-import { groupText, scoreText } from '../notifications/email-templates';
+import { waText } from '../notifications/whatsapp-texts';
+import { WhatsappSenderService } from '../notifications/whatsapp-sender.service';
+import { env } from '../config/env';
 
 /**
  * Admin tools from the old site: WhatsApp queue (wa.me links, old site viewWhatsapp), complaints, ads,
  * the activity log and the email outbox status.
  */
-
-// Old site WA_TPL texts, filled from the email that was queued for the same event.
-function waText(template: string, d: Record<string, unknown>, captain: string): string | null {
-  switch (template) {
-    case 'team-registered':
-      return `Hi ${captain}, your team ${d.teamName} is registered for ${d.tournament}. Your Team ID is ${d.code}. Please check your email inbox and watch My Team for your registration status.`;
-    case 'team-decision':
-      return d.status === 'APPROVED'
-        ? `Hi ${captain}, your team ${d.teamName} is approved for ${d.tournament}. Your Team ID is ${d.code}${d.slotNo ? ` and your slot number is ${d.slotNo}` : ''}. Please watch My Team for your group and match times.`
-        : null;
-    case 'stage-group': {
-      const t = d.firstMatch ? new Date(String(d.firstMatch)) : null;
-      const day = t ? t.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }) : '';
-      const time = t ? t.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }) : '';
-      return `Hi ${captain}, your team is in ${groupText(d.group)} for ${d.tournament} ${d.stage}, slot ${d.slot}. Your first match starts on ${day} at ${time}. Please check in on My Team before each match.`;
-    }
-    case 'stage-result':
-      return String(d.outcome).startsWith('Qualified') || d.outcome === 'Champions'
-        ? `Hi ${captain}, ${d.team} finished #${d.rank} in ${d.stage} with ${scoreText(d)}. ${d.outcome}!`
-        : `Hi ${captain}, ${d.team} finished #${d.rank} in ${d.stage} with ${scoreText(d)}. Thank you for playing ${d.tournament}.`;
-    // WhatsApp-only messages (old site WA_TPL texts).
-    case 'match-result':
-      return d.rounds != null
-        ? `Hi ${captain}, the result for ${d.match} is published. You ${d.won ? 'won' : 'lost'} the game ${d.rounds}–${d.opponentRounds} with ${d.kills} kills. See the full table on the website.`
-        : `Hi ${captain}, the result for ${d.match} is published. You placed #${d.place} with ${d.kills} kills for a total of ${d.points} points. See the full table on the website.`;
-    case 'match-room':
-      return `Hi ${captain}, the Free Fire custom room for ${d.match} is open. Room ID: ${d.roomId}. Room entry: ${d.roomPassword}. Please sit in slot ${d.slot} and be ready before the match starts.`;
-    case 'match-reminder':
-      return `Hi ${captain}, your next match, ${d.match}, starts today at ${d.time}${d.map ? ` on the ${d.map} map` : ''}. Please check in on My Team now. Room details will be shared before the start.`;
-    case 'tournament-reminder':
-      return `Hi ${captain}, this is a reminder that ${d.tournament} starts on ${d.when}. Please check in on My Team before your first match and keep your players ready.`;
-    case 'complaint-update':
-      return `Hi ${captain}, your result complaint${d.match ? ` about ${d.match}` : ''} has been checked. The answer from the organisers: ${d.answer}. Please check My Team for the result.`;
-    default:
-      return null;
-  }
-}
 
 @Injectable()
 export class OpsService {
@@ -53,6 +18,7 @@ export class OpsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly wa: WhatsappSenderService,
   ) {}
 
   private need(p: Principal, perm: string, tournamentId?: string) {
@@ -66,7 +32,12 @@ export class OpsService {
     const staffIds = [...new Set(rows.filter((r) => r.actorType === 'staff' && r.actorId).map((r) => r.actorId!))];
     const users = await this.prisma.user.findMany({ where: { id: { in: staffIds } }, select: { id: true, email: true } });
     const name = new Map(users.map((u) => [u.id, u.email]));
-    return rows.map((r) => ({ at: r.at, who: r.actorType === 'staff' ? (name.get(r.actorId ?? '') ?? 'staff') : r.actorType, action: r.action, summary: r.summary ?? '' }));
+    return rows.map((r) => ({
+      at: r.at,
+      who: r.actorType === 'staff' ? (name.get(r.actorId ?? '') ?? 'staff') : r.actorType,
+      action: r.action,
+      summary: r.summary ?? '',
+    }));
   }
 
   // ---------------------------------------------------------------- emails + WhatsApp
@@ -74,15 +45,57 @@ export class OpsService {
     this.need(p, 'registration.view', tournamentId);
     const teams = await this.prisma.team.findMany({
       where: { tournamentId },
-      select: { id: true, name: true, loginEmail: true, members: { where: { isCaptain: true }, select: { ign: true, mobile: true } } },
+      select: { id: true, name: true, loginEmail: true, waOptIn: true, members: { where: { isCaptain: true }, select: { ign: true, mobile: true } } },
     });
     const byEmail = new Map(teams.map((t) => [t.loginEmail.toLowerCase(), t]));
-    const emails = await this.prisma.messageOutbox.findMany({ where: { channel: 'EMAIL', toAddress: { in: [...byEmail.keys()] } }, orderBy: { createdAt: 'desc' }, take: 2000 });
-    const sentWa = new Set(
-      (await this.prisma.messageOutbox.findMany({ where: { channel: 'WHATSAPP', status: 'SENT' }, select: { idempotencyKey: true } })).map((x) => x.idempotencyKey),
-    );
+    const optIn = new Map(teams.filter((t) => t.members[0]).map((t) => [t.members[0].mobile, t.waOptIn]));
+    const emails = await this.prisma.messageOutbox.findMany({
+      where: { channel: 'EMAIL', toAddress: { in: [...byEmail.keys()] } },
+      orderBy: { createdAt: 'desc' },
+      take: 2000,
+    });
+    // WhatsApp-only messages of this tournament (not the "marked as sent" notes, looked up by key below).
+    const waRows = await this.prisma.messageOutbox.findMany({
+      where: { channel: 'WHATSAPP', template: { not: 'wa-manual' }, payload: { path: ['tournamentId'], equals: tournamentId } },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+    });
+    // The state of each message shown, by its own key, so thousands of marks never push older ones out of view.
+    const keys = emails.map((m) => 'wa:' + m.idempotencyKey);
+    const marks: typeof waRows = [];
+    for (let i = 0; i < keys.length; i += 1000)
+      marks.push(...(await this.prisma.messageOutbox.findMany({ where: { idempotencyKey: { in: keys.slice(i, i + 1000) } } })));
+    const waByKey = new Map([...waRows, ...marks].map((m) => [m.idempotencyKey, m]));
     const email = { pending: 0, sent: 0, failed: 0 };
-    const wa: Array<{ key: string; team: string; mobile: string; text: string; at: Date; sent: boolean }> = [];
+    type Wa = {
+      key: string;
+      team: string;
+      mobile: string;
+      text: string;
+      at: Date;
+      sent: boolean;
+      status: string;
+      auto: boolean;
+      optIn: boolean;
+      error: string | null;
+    };
+    const wa: Wa[] = [];
+    const row = (key: string, team: string, mobile: string, text: string, at: Date): Wa => {
+      const m = waByKey.get(key);
+      const status = m ? (m.status === 'SENDING' ? 'PENDING' : m.status) : 'PENDING';
+      return {
+        key,
+        team,
+        mobile,
+        text,
+        at,
+        sent: status === 'SENT',
+        status: status.toLowerCase(),
+        auto: !!m?.providerId,
+        optIn: optIn.get(mobile) ?? false,
+        error: m?.status === 'FAILED' ? m.lastError : null,
+      };
+    };
     for (const m of emails) {
       if (m.status === 'SENT') email.sent++;
       else if (m.status === 'FAILED') email.failed++;
@@ -92,43 +105,87 @@ export class OpsService {
       if (!t || !cap) continue;
       const text = waText(m.template, m.payload as Record<string, unknown>, cap.ign);
       if (!text) continue;
-      const key = 'wa:' + m.idempotencyKey;
-      wa.push({ key, team: t.name, mobile: cap.mobile, text, at: m.createdAt, sent: sentWa.has(key) });
+      wa.push(row('wa:' + m.idempotencyKey, t.name, cap.mobile, text, m.createdAt));
     }
-    // WhatsApp-only messages (match results, rooms, reminders) queued for this tournament.
-    const waRows = await this.prisma.messageOutbox.findMany({
-      where: { channel: 'WHATSAPP', template: { not: 'wa-manual' }, payload: { path: ['tournamentId'], equals: tournamentId } },
-      orderBy: { createdAt: 'desc' },
-      take: 3000,
-    });
+    // WhatsApp-only messages (match results, rooms, reminders, substitutes) queued for this tournament.
+    const seen = new Set(wa.map((x) => x.key));
     for (const m of waRows) {
+      if (m.template === 'wa-manual' || seen.has(m.idempotencyKey)) continue;
       const d = m.payload as Record<string, unknown>;
-      // Email-based reminders/complaint answers already appear once from their email row.
-      if (wa.some((x) => x.key === m.idempotencyKey)) continue;
       const text = waText(m.template, d, String(d.captain ?? ''));
-      if (text) wa.push({ key: m.idempotencyKey, team: String(d.team ?? ''), mobile: m.toAddress, text, at: m.createdAt, sent: m.status === 'SENT' });
+      if (text) wa.push(row(m.idempotencyKey, String(d.team ?? ''), m.toAddress, text, m.createdAt));
     }
     wa.sort((a, b) => +b.at - +a.at);
-    const failed = emails.filter((m) => m.status === 'FAILED').slice(0, 50).map((m) => ({ to: m.toAddress, template: m.template, error: m.lastError, at: m.createdAt }));
-    return { email, failed, whatsapp: wa };
+    const failed = emails
+      .filter((m) => m.status === 'FAILED')
+      .slice(0, 50)
+      .map((m) => ({ to: m.toAddress, template: m.template, error: m.lastError, at: m.createdAt }));
+    const auto = {
+      on: this.wa.enabled,
+      sentToday: await this.wa.sentToday(),
+      cap: env().WHATSAPP_DAILY_CAP,
+      optedIn: teams.filter((t) => t.waOptIn).length,
+      teams: teams.length,
+    };
+    return { email, failed, whatsapp: wa, auto };
   }
 
-  /** Mark a WhatsApp message as sent (the admin sent it with the wa.me link). */
-  async markWhatsapp(p: Principal, tournamentId: string, key: string, mobile: string) {
+  /** Mark WhatsApp messages as sent (the admin sent them with the wa.me link, or through another provider). */
+  async markWhatsapp(p: Principal, tournamentId: string, items: Array<{ key: string; mobile: string }>) {
     this.need(p, 'registration.view', tournamentId);
-    if (!/^wa:[\w:.-]{3,110}$/.test(key)) throw new BadRequestException('Unknown message');
-    await this.prisma.messageOutbox.upsert({
-      where: { idempotencyKey: key },
-      create: { idempotencyKey: key, channel: 'WHATSAPP', toAddress: mobile, template: 'wa-manual', payload: { tournamentId }, status: 'SENT', sentAt: new Date() },
-      update: { status: 'SENT', sentAt: new Date() },
+    if (items.some((x) => !/^wa:[\w:.-]{3,110}$/.test(x.key))) throw new BadRequestException('Unknown message');
+    // Two bulk writes, so "Mark all as sent" stays quick with thousands of messages.
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.messageOutbox.updateMany({ where: { idempotencyKey: { in: items.map((x) => x.key) } }, data: { status: 'SENT', sentAt: now } }),
+      this.prisma.messageOutbox.createMany({
+        data: items.map(({ key, mobile }) => ({
+          idempotencyKey: key,
+          channel: 'WHATSAPP' as const,
+          toAddress: mobile,
+          template: 'wa-manual',
+          payload: { tournamentId },
+          status: 'SENT' as const,
+          sentAt: now,
+        })),
+        skipDuplicates: true,
+      }),
+    ]);
+    if (items.length > 1)
+      await this.audit.log(p, {
+        action: 'whatsapp.marked_sent',
+        entity: 'tournament',
+        entityId: tournamentId,
+        summary: `${items.length} messages marked as sent`,
+      });
+    return { ok: true, marked: items.length };
+  }
+
+  /** Try a failed WhatsApp message again through Meta (demo "Retry automatically"). */
+  async retryWhatsapp(p: Principal, tournamentId: string, keys: string[]) {
+    this.need(p, 'registration.view', tournamentId);
+    const r = await this.prisma.messageOutbox.updateMany({
+      where: {
+        idempotencyKey: { in: keys },
+        channel: 'WHATSAPP',
+        status: 'FAILED',
+        template: { not: 'wa-manual' },
+        payload: { path: ['tournamentId'], equals: tournamentId },
+      },
+      data: { status: 'PENDING', attempts: 0, lastError: null, sendAfter: new Date() },
     });
-    return { ok: true };
+    this.wa.kick();
+    return { retried: r.count };
   }
 
   // ---------------------------------------------------------------- complaints
   async teamComplaints(p: Principal) {
     if (p.type !== 'team') throw new ForbiddenException();
-    return this.prisma.complaint.findMany({ where: { teamId: p.id }, orderBy: { createdAt: 'desc' }, select: { id: true, reason: true, status: true, answer: true, createdAt: true, matchId: true } });
+    return this.prisma.complaint.findMany({
+      where: { teamId: p.id },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, reason: true, status: true, answer: true, createdAt: true, matchId: true },
+    });
   }
 
   async fileComplaint(p: Principal, reason: string, matchId?: string) {
@@ -149,7 +206,10 @@ export class OpsService {
     const rows = await this.prisma.complaint.findMany({
       where: { tournamentId },
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-      include: { team: { select: { name: true, code: true } }, match: { select: { gameNo: true, stage: { select: { name: true } }, group: { select: { label: true } } } } },
+      include: {
+        team: { select: { name: true, code: true } },
+        match: { select: { gameNo: true, stage: { select: { name: true } }, group: { select: { label: true } } } },
+      },
     });
     return rows.map((c) => ({
       id: c.id,
@@ -174,9 +234,16 @@ export class OpsService {
       const m = c.matchId ? await tx.match.findUnique({ where: { id: c.matchId }, select: { gameNo: true, stage: { select: { name: true } } } }) : null;
       const cap = (await this.outbox.captains(tx, [c.teamId])).get(c.teamId);
       const n = await tx.messageOutbox.count({ where: { idempotencyKey: { startsWith: `complaint-update:${id}:` } } });
-      const payload = { tournamentId: c.tournamentId, tournament: t.name, team: cap?.team ?? '', captain: cap?.captain ?? '', match: m ? `${m.stage.name} Match ${m.gameNo}` : null, answer };
+      const payload = {
+        tournamentId: c.tournamentId,
+        tournament: t.name,
+        team: cap?.team ?? '',
+        captain: cap?.captain ?? '',
+        match: m ? `${m.stage.name} Match ${m.gameNo}` : null,
+        answer,
+      };
       if (cap) {
-        await this.outbox.queueEmail(tx, { key: `complaint-update:${id}:${n}`, to: cap.email, template: 'complaint-update', payload });
+        await this.outbox.queueEmail(tx, { key: `complaint-update:${id}:${n}`, to: cap.email, template: 'complaint-update', teamId: c.teamId, payload });
       }
       await this.audit.log(p, { action: 'complaint.answered', entity: 'complaint', entityId: id, summary: answer.slice(0, 120) }, tx);
     });
@@ -189,10 +256,22 @@ export class OpsService {
     return this.prisma.ad.findMany({ where: { tournamentId }, orderBy: { createdAt: 'desc' } });
   }
 
-  async saveAd(p: Principal, tournamentId: string, a: { sponsor?: string; message?: string; mediaUrl?: string; mediaType?: 'image' | 'video'; linkUrl?: string; isActive: boolean }) {
+  async saveAd(
+    p: Principal,
+    tournamentId: string,
+    a: { sponsor?: string; message?: string; mediaUrl?: string; mediaType?: 'image' | 'video'; linkUrl?: string; isActive: boolean },
+  ) {
     this.need(p, 'announcement.publish', tournamentId);
     const ad = await this.prisma.ad.create({
-      data: { tournamentId, sponsor: a.sponsor ?? null, message: a.message ?? null, mediaKey: a.mediaUrl ?? null, mediaType: a.mediaUrl ? (a.mediaType ?? 'image') : null, linkUrl: a.linkUrl ?? null, isActive: a.isActive },
+      data: {
+        tournamentId,
+        sponsor: a.sponsor ?? null,
+        message: a.message ?? null,
+        mediaKey: a.mediaUrl ?? null,
+        mediaType: a.mediaUrl ? (a.mediaType ?? 'image') : null,
+        linkUrl: a.linkUrl ?? null,
+        isActive: a.isActive,
+      },
     });
     await this.audit.log(p, { action: 'ad.created', entity: 'ad', entityId: ad.id, summary: a.sponsor ?? a.message ?? '' });
     return this.ads(p, tournamentId);
@@ -213,7 +292,12 @@ export class OpsService {
     if (!t) throw new NotFoundException('Tournament not found');
     const now = new Date();
     const ads = await this.prisma.ad.findMany({
-      where: { tournamentId: t.id, isActive: true, OR: [{ startsAt: null }, { startsAt: { lte: now } }], AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }] },
+      where: {
+        tournamentId: t.id,
+        isActive: true,
+        OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+        AND: [{ OR: [{ endsAt: null }, { endsAt: { gt: now } }] }],
+      },
       orderBy: { createdAt: 'desc' },
       take: 5,
     });

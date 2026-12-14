@@ -1,5 +1,5 @@
 'use client';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { CGroup, CMatch, Competition, CStage, matchPoints, RESULT_LABEL, STATUS_LABEL, when } from '@/lib/competition';
 import { Ask } from './ask';
@@ -134,6 +134,17 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
                 {m.room.releasedAt ? 'released to teams' : 'saved (teams see it 15 minutes before the start)'}
               </span>
             ) : null}
+            {m.status === 'CHECKIN' || m.status === 'LIVE' ? (
+              <button
+                type="button"
+                className="btn ghost small"
+                disabled={busy}
+                title="Marks every team of this match as checked in (for example after they confirmed on a call)"
+                onClick={() => run(`/admin/matches/${m.id}/checkin-all`, 'POST', undefined, 'All teams are checked in.')}
+              >
+                Check in all teams
+              </button>
+            ) : null}
             {m.status === 'CHECKIN' && m.room ? (
               <button
                 type="button"
@@ -181,6 +192,15 @@ function RoomForm({
   run: (p: string, me: string, j?: unknown, ok?: string) => Promise<boolean>;
 }) {
   const [release, setRelease] = useState(false);
+  const [filled, setFilled] = useState(false);
+  const idRef = useRef<HTMLInputElement>(null);
+  const pwRef = useRef<HTMLInputElement>(null);
+  function useSame() {
+    if (!prev?.room || !idRef.current || !pwRef.current) return;
+    idRef.current.value = prev.room.roomId;
+    pwRef.current.value = prev.room.roomPassword;
+    setFilled(true);
+  }
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -192,15 +212,21 @@ function RoomForm({
     );
   }
   return (
-    <form className="row" onSubmit={save}>
-      <input name="roomId" placeholder="Room ID" style={{ width: 130 }} required defaultValue={m.room?.roomId ?? prev?.room?.roomId ?? ''} />
-      <input name="roomPassword" placeholder="Password" style={{ width: 110 }} required defaultValue={m.room?.roomPassword ?? prev?.room?.roomPassword ?? ''} />
+    <form className="row" onSubmit={save} key={m.id}>
+      <input ref={idRef} name="roomId" placeholder="Room ID" style={{ width: 130 }} required defaultValue={m.room?.roomId ?? ''} />
+      <input ref={pwRef} name="roomPassword" placeholder="Password" style={{ width: 110 }} required defaultValue={m.room?.roomPassword ?? ''} />
       <label className="small">
         <input type="checkbox" checked={release} onChange={(e) => setRelease(e.target.checked)} /> Show to teams now
       </label>
       <button className="btn" disabled={busy}>
         {m.room ? 'Update room' : 'Save room'}
       </button>
+      {prev?.room && !m.room ? (
+        <button type="button" className="btn ghost small" onClick={useSame}>
+          Use same room as Match {prev.no}
+        </button>
+      ) : null}
+      {filled ? <span className="small muted">Filled from Match {prev?.no}. Click Save room to keep it.</span> : null}
     </form>
   );
 }

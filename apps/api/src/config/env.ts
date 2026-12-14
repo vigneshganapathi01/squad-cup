@@ -16,10 +16,19 @@ const schema = z.object({
   WEB_ORIGINS: z
     .string()
     .default('http://localhost:3000')
-    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)),
+    .transform((v) =>
+      v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
   WEB_URL: z.string().url().default('http://localhost:3000'),
   /** Screenshot reading service (ocr-service/). Empty = screenshot upload is switched off. */
-  OCR_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+  OCR_URL: z
+    .string()
+    .url()
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   /** Shared key the API sends to the OCR service (X-OCR-Key). Required in production when OCR_URL is set. */
   OCR_API_KEY: z.string().optional(),
   /** Where the browser sees the /auth routes. '/auth' when the site calls the API directly; '/api/auth' when the
@@ -29,7 +38,42 @@ const schema = z.object({
   /** Sender address verified in Brevo, and the name shown to teams. */
   EMAIL_FROM: z.string().email().optional(),
   EMAIL_FROM_NAME: z.string().max(60).default('Justice Cup'),
-  COOKIE_PATH: z.string().regex(/^\/[a-z/]*$/).default('/auth'),
+  /** Meta WhatsApp Cloud API (from Secret Manager): permanent System User token and the Phone number ID.
+   *  Without both, WhatsApp messages wait in Admin → Messages for the manual wa.me button. */
+  WHATSAPP_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_ID: z
+    .string()
+    .regex(/^\d{6,30}$/, 'WHATSAPP_PHONE_ID is the long number from Meta → WhatsApp → API Setup')
+    .optional(),
+  /** Only changed for local tests against a pretend Meta server. */
+  WHATSAPP_API_URL: z.string().url().default('https://graph.facebook.com'),
+  WHATSAPP_API_VERSION: z
+    .string()
+    .regex(/^v\d{1,3}\.\d$/)
+    .default('v24.0'),
+  WHATSAPP_LANG: z
+    .string()
+    .regex(/^[a-z]{2}(_[A-Z]{2})?$/)
+    .default('en'),
+  /** New Meta accounts may message 250 different people a day; stay under it. */
+  WHATSAPP_DAILY_CAP: z.coerce.number().int().min(1).max(100_000).default(240),
+  /** Names of the approved templates (WHATSAPP-SETUP.md). */
+  WA_TPL_REGISTERED: z
+    .string()
+    .regex(/^[a-z0-9_]{1,512}$/)
+    .default('team_registered'),
+  WA_TPL_APPROVED: z
+    .string()
+    .regex(/^[a-z0-9_]{1,512}$/)
+    .default('team_approved'),
+  WA_TPL_UPDATE: z
+    .string()
+    .regex(/^[a-z0-9_]{1,512}$/)
+    .default('team_update'),
+  COOKIE_PATH: z
+    .string()
+    .regex(/^\/[a-z/]*$/)
+    .default('/auth'),
   /** How many proxies sit in front of the API (1 = Caddy or Cloud Run alone; 2 = Vercel + Cloud Run). */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 });
@@ -53,6 +97,9 @@ export function env(): Env {
   if (d.NODE_ENV === 'production' && d.OCR_URL) {
     if (!d.OCR_URL.startsWith('https://')) throw new Error('Invalid environment: OCR_URL must use https:// in production');
     if ((d.OCR_API_KEY ?? '').length < 32) throw new Error('Invalid environment: OCR_API_KEY (32+ characters) is required in production');
+  }
+  if (d.NODE_ENV === 'production' && !d.WHATSAPP_API_URL.startsWith('https://')) {
+    throw new Error('Invalid environment: WHATSAPP_API_URL must use https:// in production');
   }
   cached = parsed.data;
   return cached;

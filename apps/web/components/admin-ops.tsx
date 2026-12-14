@@ -1,6 +1,7 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { Ask } from './ask';
 
 function useLoad<T>(path: string) {
   const [data, setData] = useState<T | null>(null);
@@ -16,28 +17,83 @@ function useLoad<T>(path: string) {
   }, [path]);
   return { data, setData, err, setErr, load };
 }
-const ist = (d: string) => new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const ist = (d: string) =>
+  new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 // ---------------------------------------------------------------- WhatsApp + emails
+type WaRow = {
+  key: string;
+  team: string;
+  mobile: string;
+  text: string;
+  at: string;
+  sent: boolean;
+  status: 'pending' | 'sent' | 'failed';
+  auto: boolean;
+  optIn: boolean;
+  error: string | null;
+};
 interface Messages {
   email: { pending: number; sent: number; failed: number };
   failed: Array<{ to: string; template: string; error: string | null; at: string }>;
-  whatsapp: Array<{ key: string; team: string; mobile: string; text: string; at: string; sent: boolean }>;
+  whatsapp: WaRow[];
+  auto: { on: boolean; sentToday: number; cap: number; optedIn: number; teams: number };
 }
 export function AdminWhatsapp({ tournamentId }: { tournamentId: string }) {
-  const { data, setData, err } = useLoad<Messages>(`/admin/tournaments/${tournamentId}/messages`);
-  const [filter, setFilter] = useState<'queued' | 'sent' | 'all'>('queued');
+  const { data, setData, err, setErr, load } = useLoad<Messages>(`/admin/tournaments/${tournamentId}/messages`);
+  const [filter, setFilter] = useState<'queued' | 'failed' | 'sent' | 'all'>('queued');
+  const [ask, setAsk] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   if (!data) return err ? <div className="errors">{err}</div> : <p className="muted">Loading…</p>;
-  const list = data.whatsapp.filter((w) => (filter === 'all' ? true : filter === 'sent' ? w.sent : !w.sent));
-  async function send(w: Messages['whatsapp'][number]) {
+  const queued = data.whatsapp.filter((w) => w.status === 'pending');
+  const failedWa = data.whatsapp.filter((w) => w.status === 'failed');
+  const list = data.whatsapp.filter((w) =>
+    filter === 'all' ? true : filter === 'sent' ? w.sent : filter === 'failed' ? w.status === 'failed' : w.status === 'pending',
+  );
+  const mark = (keys: Set<string>) =>
+    setData((d) => (d ? { ...d, whatsapp: d.whatsapp.map((x) => (keys.has(x.key) ? { ...x, sent: true, status: 'sent' as const, error: null } : x)) } : d));
+  async function send(w: WaRow) {
     const num = w.mobile.length === 10 ? '91' + w.mobile : w.mobile;
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(w.text)}`, '_blank', 'noopener');
     await api(`/admin/tournaments/${tournamentId}/whatsapp-sent`, { method: 'POST', json: { key: w.key, mobile: w.mobile } }).catch(() => undefined);
-    setData((d) => (d ? { ...d, whatsapp: d.whatsapp.map((x) => (x.key === w.key ? { ...x, sent: true } : x)) } : d));
+    mark(new Set([w.key]));
   }
+  async function markAll() {
+    setAsk(false);
+    setErr(null);
+    setNote(null);
+    try {
+      const items = queued.map((w) => ({ key: w.key, mobile: w.mobile }));
+      // Batches of 500 keep each request well under the API's 200 KB limit.
+      for (let i = 0; i < items.length; i += 500)
+        await api(`/admin/tournaments/${tournamentId}/whatsapp-sent-all`, { method: 'POST', json: { items: items.slice(i, i + 500) } });
+      mark(new Set(items.map((x) => x.key)));
+      setNote(`${items.length} messages marked as sent.`);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Could not save.');
+    }
+  }
+  async function retry(keys: string[]) {
+    setErr(null);
+    setNote(null);
+    try {
+      let retried = 0;
+      for (let i = 0; i < keys.length; i += 500)
+        retried += (
+          await api<{ retried: number }>(`/admin/tournaments/${tournamentId}/whatsapp-retry`, { method: 'POST', json: { keys: keys.slice(i, i + 500) } })
+        ).retried;
+      setNote(`${retried} message${retried === 1 ? '' : 's'} will be tried again.`);
+      await load();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Could not retry.');
+    }
+  }
+  const a = data.auto;
   return (
     <>
       <h1>Messages</h1>
+      {note ? <div className="notice">{note}</div> : null}
+      {err ? <div className="errors">{err}</div> : null}
       <div className="card">
         <h3>Emails (Brevo)</h3>
         <p>
@@ -68,37 +124,82 @@ export function AdminWhatsapp({ tournamentId }: { tournamentId: string }) {
           </div>
         ) : null}
       </div>
+      <div className="card">
+        <div className="row between">
+          <h3 style={{ margin: 0 }}>Automatic WhatsApp (Meta)</h3>
+          <span className={`badge ${a.on ? 'b-ok' : 'b-warn'}`}>{a.on ? 'Ready' : 'Not set up'}</span>
+        </div>
+        <p className="small" style={{ margin: '6px 0 0' }}>
+          {a.on
+            ? `Messages to captains who opted in go out by themselves. ${a.sentToday} of ${a.cap} sent in the last 24 hours.`
+            : 'Meta is not connected yet, so every message waits here for the Send button.'}{' '}
+          {a.optedIn} of {a.teams} captains asked for WhatsApp updates; the others are sent by hand below.
+        </p>
+      </div>
       <div className="row between">
         <h2>WhatsApp queue</h2>
         <div className="seg">
-          {(['queued', 'sent', 'all'] as const).map((k) => (
+          {(['queued', 'failed', 'sent', 'all'] as const).map((k) => (
             <a key={k} href={`#${k}`} className={filter === k ? 'on' : ''} onClick={(e) => (e.preventDefault(), setFilter(k))}>
-              {k === 'queued' ? `To send · ${data.whatsapp.filter((w) => !w.sent).length}` : k === 'sent' ? 'Sent' : 'All'}
+              {k === 'queued' ? `To send · ${queued.length}` : k === 'failed' ? `Failed · ${failedWa.length}` : k === 'sent' ? 'Sent' : 'All'}
             </a>
           ))}
         </div>
       </div>
       <p className="small muted">Send opens WhatsApp with the message ready for the captain. Press send there, then come back.</p>
+      {filter === 'queued' && queued.length ? (
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button type="button" className="btn ghost small" onClick={() => setAsk(true)}>
+            Mark all {queued.length} as sent (sent another way)
+          </button>
+        </div>
+      ) : null}
+      {filter === 'failed' && failedWa.length && a.on ? (
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button type="button" className="btn ghost small" onClick={() => retry(failedWa.map((w) => w.key))}>
+            Retry all {failedWa.length} automatically
+          </button>
+        </div>
+      ) : null}
       {list.length ? (
         <div className="grid g2">
           {list.slice(0, 200).map((w) => (
             <div key={w.key} className="card">
               <div className="row between">
-                <b>{w.team}</b>
+                <b>
+                  {w.team} {w.optIn ? <span className="badge b-ok">Opted in</span> : null}
+                </b>
                 <span className="small muted">{ist(w.at)}</span>
               </div>
               <p className="small" style={{ margin: '6px 0' }}>
                 {w.text}
               </p>
-              <button type="button" className={`btn small ${w.sent ? 'ghost' : 'green'}`} onClick={() => send(w)}>
-                {w.sent ? 'Send again' : 'Send on WhatsApp'}
-              </button>
+              {w.error ? <p className="small bad">Not delivered: {w.error}</p> : null}
+              {w.sent && w.auto ? <p className="small muted">Accepted by Meta.</p> : null}
+              {!w.sent && w.optIn && a.on && w.status === 'pending' ? <p className="small muted">Goes out automatically.</p> : null}
+              <div className="row">
+                <button type="button" className={`btn small ${w.sent ? 'ghost' : 'green'}`} onClick={() => send(w)}>
+                  {w.sent ? 'Send again' : 'Send on WhatsApp'}
+                </button>
+                {w.status === 'failed' && a.on ? (
+                  <button type="button" className="btn small ghost" onClick={() => retry([w.key])}>
+                    Retry automatically
+                  </button>
+                ) : null}
+              </div>
             </div>
           ))}
         </div>
       ) : (
         <p className="muted">Nothing here.</p>
       )}
+      {ask ? (
+        <Ask
+          msg={`Mark all ${queued.length} queued WhatsApp messages as sent? Do this only if they were sent another way.`}
+          onYes={markAll}
+          onNo={() => setAsk(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -185,7 +286,13 @@ export function AdminAds({ tournamentId }: { tournamentId: string }) {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const v = (k: string) => String(fd.get(k) ?? '').trim() || undefined;
-    void call(api<Ad[]>(`/admin/tournaments/${tournamentId}/ads`, { method: 'POST', json: { sponsor: v('sponsor'), message: v('message'), mediaUrl: v('mediaUrl'), mediaType: v('mediaType'), linkUrl: v('linkUrl'), isActive: true } }), 'Ad added. It shows on the Overview page.');
+    void call(
+      api<Ad[]>(`/admin/tournaments/${tournamentId}/ads`, {
+        method: 'POST',
+        json: { sponsor: v('sponsor'), message: v('message'), mediaUrl: v('mediaUrl'), mediaType: v('mediaType'), linkUrl: v('linkUrl'), isActive: true },
+      }),
+      'Ad added. It shows on the Overview page.',
+    );
     e.currentTarget.reset();
   }
   if (!data) return err ? <div className="errors">{err}</div> : <p className="muted">Loading…</p>;
@@ -230,10 +337,20 @@ export function AdminAds({ tournamentId }: { tournamentId: string }) {
             <p className="small" style={{ margin: '4px 0' }}>
               {a.message}
             </p>
-            {a.mediaKey ? <span className="small muted">{a.mediaType}: {a.mediaKey}</span> : null}
+            {a.mediaKey ? (
+              <span className="small muted">
+                {a.mediaType}: {a.mediaKey}
+              </span>
+            ) : null}
           </div>
           <div className="row">
-            <button type="button" className="btn small ghost" onClick={() => call(api<Ad[]>(`/admin/ads/${a.id}`, { method: 'PATCH', json: { isActive: !a.isActive } }), a.isActive ? 'Ad hidden.' : 'Ad showing.')}>
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() =>
+                call(api<Ad[]>(`/admin/ads/${a.id}`, { method: 'PATCH', json: { isActive: !a.isActive } }), a.isActive ? 'Ad hidden.' : 'Ad showing.')
+              }
+            >
               {a.isActive ? 'Hide' : 'Show'}
             </button>
             <button type="button" className="btn small red" onClick={() => call(api<Ad[]>(`/admin/ads/${a.id}`, { method: 'DELETE' }), 'Ad deleted.')}>

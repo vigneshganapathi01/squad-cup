@@ -292,6 +292,8 @@ model Team {
   /// login_email while active, else NULL (one active team per captain email per tournament).
   activeLoginEmail String?    @map("active_login_email") @db.VarChar(191)
   passwordHash     String?    @map("password_hash") @db.VarChar(255)
+  /// The captain agreed to get match updates on WhatsApp (Meta templates).
+  waOptIn          Boolean    @default(false) @map("wa_opt_in")
   failedLogins     Int        @default(0) @map("failed_logins")
   lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(3)
   decidedAt        DateTime?  @map("decided_at") @db.Timestamptz(3)
@@ -399,6 +401,8 @@ model SubstituteRequest {
   mobile    String        @db.VarChar(15)
   email     String?       @db.VarChar(191)
   reason    String?       @db.VarChar(255)
+  /// The organiser's message to the team when deciding.
+  answer    String?       @db.VarChar(255)
   status    RequestStatus @default(PENDING)
   decidedAt DateTime?     @map("decided_at") @db.Timestamptz(3)
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)

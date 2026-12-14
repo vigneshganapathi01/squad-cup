@@ -17,21 +17,34 @@ const formatSchema = z
     gapMinutes: z.number().int().min(10).max(240),
     firstTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     template: z.enum(['rbz', 'winter', 'tvk']).nullable(),
-    tplCounts: z.record(z.string().max(10), z.object({ total: z.number().int().min(0).max(5000).optional(), qualified: z.number().int().min(0).max(5000).nullable().optional() }).strict()),
+    tplCounts: z.record(
+      z.string().max(10),
+      z.object({ total: z.number().int().min(0).max(5000).optional(), qualified: z.number().int().min(0).max(5000).nullable().optional() }).strict(),
+    ),
     preset: z.enum(['standard', 'quick', 'long', 'rush']),
   })
   .partial()
   .strict();
 const genSchema = z.object({ mode: z.enum(['sequential', 'seeded', 'random']) }).strict();
 const moveSchema = z.object({ teamId: z.string().min(1).max(40), groupId: z.string().min(1).max(40).nullable() }).strict();
-const publishSchema = z.object({ startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict();
+const publishSchema = z
+  .object({
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  })
+  .strict();
 const matchSchema = z
   .object({ status: z.enum(['SCHEDULED', 'CHECKIN', 'LIVE']), scheduledAt: z.coerce.date(), map: z.string().trim().min(1).max(40) })
   .partial()
   .strict();
 const roomSchema = z
   .object({
-    roomId: z.string().trim().regex(/^[0-9A-Za-z-]{3,40}$/, 'Room ID: letters, numbers and dashes'),
+    roomId: z
+      .string()
+      .trim()
+      .regex(/^[0-9A-Za-z-]{3,40}$/, 'Room ID: letters, numbers and dashes'),
     roomPassword: z.string().trim().min(1).max(40),
     release: z.boolean().default(false),
   })
@@ -159,6 +172,12 @@ export class CompetitionController {
   @Put('admin/matches/:id/room')
   room(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(roomSchema)) b: z.infer<typeof roomSchema>) {
     return this.c.setRoom(p, id, b.roomId, b.roomPassword, b.release);
+  }
+
+  @RequirePermissions('match.room.manage')
+  @Post('admin/matches/:id/checkin-all')
+  checkInAll(@CurrentPrincipal() p: Principal, @Param('id') id: string) {
+    return this.c.checkInAll(p, id);
   }
 
   @RequirePermissions('result.submit')

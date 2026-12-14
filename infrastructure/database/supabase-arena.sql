@@ -777,7 +777,7 @@ revoke all on all tables in schema arena from public, anon, authenticated;
 revoke all on all sequences in schema arena from public, anon, authenticated;
 
 -- The API's own login role (no access to the live site's tables).
-create role arena_app with login noinherit password 'admin@123';
+create role arena_app with login noinherit password 'CHANGE_ME_ARENA_APP_PASSWORD';
 alter role arena_app set statement_timeout = '15s';
 alter role arena_app set idle_in_transaction_session_timeout = '30s';
 alter role arena_app set search_path = arena;

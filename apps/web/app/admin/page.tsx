@@ -10,6 +10,7 @@ import { Ask } from '@/components/ask';
 import { AdminStages } from '@/components/admin-stages';
 import { AdminRoom, AdminResults } from '@/components/admin-room';
 import { AdminAds, AdminComplaints, AdminLog, AdminWhatsapp, downloadCsv } from '@/components/admin-ops';
+import { DemoData, ImportCsv, SameNames, SubRequests, TeamEditor } from '@/components/admin-team-tools';
 import type { AdminTeam, TeamStatus } from '@/lib/types';
 import { useAuthed } from '@/lib/use-session';
 
@@ -176,6 +177,31 @@ function Teams({ t }: { t: StaffTournament }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ask, setAsk] = useState<{ team: AdminTeam; action: Action } | null>(null);
+  const [bulk, setBulk] = useState<'approve' | 'logins' | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const editTeam = teams?.find((x) => x.id === editing) ?? null;
+  const pending = (teams ?? []).filter((x) => x.status === 'PENDING').length;
+  const noLogin = (teams ?? []).filter((x) => !x.hasPassword && x.status !== 'REJECTED' && x.status !== 'WITHDRAWN').length;
+
+  async function runBulk(kind: 'approve' | 'logins') {
+    setBulk(null);
+    setMsg(null);
+    setBusy('bulk');
+    try {
+      if (kind === 'approve') {
+        const r = await api<{ approved: number; failed: string[] }>(`/admin/tournaments/${t.id}/teams/approve-pending`, { method: 'POST' });
+        setMsg({ ok: !r.failed.length, text: `${r.approved} teams approved.${r.failed.length ? ' Not approved: ' + r.failed.join('; ') : ''}` });
+      } else {
+        const r = await api<{ queued: number; left: number }>(`/admin/tournaments/${t.id}/teams/send-missing-logins`, { method: 'POST' });
+        setMsg({ ok: true, text: `${r.queued} login emails queued.${r.left ? ` ${r.left} more wait for tomorrow (300 a day).` : ''}` });
+      }
+      setReload((n) => n + 1);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Something went wrong.' });
+    } finally {
+      setBusy(null);
+    }
+  }
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -192,7 +218,10 @@ function Teams({ t }: { t: StaffTournament }) {
     setMsg(null);
     setAsk(null);
     try {
-      const r = await api<{ code: string; status: TeamStatus; slotNo: number | null }>(`/admin/teams/${team.id}/decision`, { method: 'POST', json: { action } });
+      const r = await api<{ code: string; status: TeamStatus; slotNo: number | null }>(`/admin/teams/${team.id}/decision`, {
+        method: 'POST',
+        json: { action },
+      });
       setMsg({ ok: true, text: `${r.code} ${team.name}: now ${r.status.toLowerCase()}${r.slotNo ? `, slot ${r.slotNo}` : ''}.` });
       setReload((n) => n + 1);
     } catch (e) {
@@ -206,26 +235,85 @@ function Teams({ t }: { t: StaffTournament }) {
     <>
       <div className="row between">
         <h1>Teams</h1>
-        {teams?.length ? (
-          <button
-            type="button"
-            className="btn ghost small"
-            onClick={() =>
-              downloadCsv(`teams-${t.slug}.csv`, [
-                ['Team ID', 'Team', 'Entry', 'Status', 'Slot', 'Captain email', 'Player', 'In Game Name', 'UID', 'Mobile', 'Player email'],
-                ...teams.flatMap((x) => x.members.map((m) => [x.code, x.name, x.entry, x.status, x.slotNo, x.loginEmail, m.isSub ? 'Sub' : m.slot, m.ign, m.gameUid, m.mobile, m.email ?? ''])),
-              ])
-            }
-          >
-            Export CSV
-          </button>
-        ) : null}
+        <div className="row">
+          {pending ? (
+            <button type="button" className="btn green small" disabled={busy === 'bulk'} onClick={() => setBulk('approve')}>
+              Approve all pending ({pending})
+            </button>
+          ) : null}
+          {noLogin ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              disabled={busy === 'bulk'}
+              title="Emails a login link to every team that has not set its password yet (Brevo free plan: 300 emails a day)"
+              onClick={() => setBulk('logins')}
+            >
+              Email logins not used yet ({noLogin})
+            </button>
+          ) : null}
+          <ImportCsv
+            tournamentId={t.id}
+            onDone={(ok, text) => {
+              setMsg({ ok, text });
+              setReload((n) => n + 1);
+            }}
+          />
+          {teams?.length ? (
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() =>
+                downloadCsv(`teams-${t.slug}.csv`, [
+                  ['Team ID', 'Team', 'Entry', 'Status', 'Slot', 'Captain email', 'Player', 'In Game Name', 'UID', 'Mobile', 'Player email'],
+                  ...teams.flatMap((x) =>
+                    x.members.map((m) => [
+                      x.code,
+                      x.name,
+                      x.entry,
+                      x.status,
+                      x.slotNo,
+                      x.loginEmail,
+                      m.isSub ? 'Sub' : m.slot,
+                      m.ign,
+                      m.gameUid,
+                      m.mobile,
+                      m.email ?? '',
+                    ]),
+                  ),
+                ])
+              }
+            >
+              Export CSV
+            </button>
+          ) : null}
+        </div>
       </div>
       <p className="sub">
         {filled}/{t.capacity} slots filled.
       </p>
-      {msg ? msg.ok ? <div className="notice" style={{ marginBottom: 12 }}>{msg.text}</div> : <div className="errors">{msg.text}</div> : null}
+      {msg ? (
+        msg.ok ? (
+          <div className="notice" style={{ marginBottom: 12 }}>
+            {msg.text}
+          </div>
+        ) : (
+          <div className="errors">{msg.text}</div>
+        )
+      ) : null}
       {state === 'error' ? <div className="errors">{error}</div> : null}
+      {editTeam ? (
+        <TeamEditor
+          team={editTeam}
+          onClose={() => setEditing(null)}
+          onChanged={(text) => {
+            setMsg({ ok: true, text });
+            setReload((n) => n + 1);
+          }}
+        />
+      ) : null}
+      <SubRequests tournamentId={t.id} onChanged={() => setReload((n) => n + 1)} />
+      {teams ? <SameNames teams={teams} onOpen={(id) => setEditing(id)} /> : null}
       <div className="row" style={{ marginBottom: 10 }}>
         <input placeholder="Search team, Team ID, UID or mobile" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
         <select value={filter} onChange={(e) => setFilter(e.target.value as (typeof FILTERS)[number])} style={{ maxWidth: 160 }}>
@@ -267,7 +355,10 @@ function Teams({ t }: { t: StaffTournament }) {
                     <td>
                       {cap?.ign}
                       <br />
-                      <span className="small muted">{cap?.mobile}</span>
+                      <span className="small muted">
+                        {cap?.mobile}
+                        {x.waOptIn ? ' · WhatsApp ✓' : ''}
+                      </span>
                     </td>
                     <td className="small">
                       {x.members.map((m) => (
@@ -281,6 +372,9 @@ function Teams({ t }: { t: StaffTournament }) {
                     </td>
                     <td>
                       <div className="row">
+                        <button type="button" className="btn ghost small" onClick={() => setEditing(x.id)}>
+                          Edit
+                        </button>
                         {ACTIONS[x.status].map((a) => (
                           <button
                             key={a}
@@ -303,6 +397,17 @@ function Teams({ t }: { t: StaffTournament }) {
       {teams && !shown.length ? <p className="muted">No teams here.</p> : null}
       {ask ? (
         <Ask msg={`${ACTION_LABEL[ask.action]} ${ask.team.name} (${ask.team.code})?`} onYes={() => run(ask.team, ask.action)} onNo={() => setAsk(null)} />
+      ) : null}
+      {bulk ? (
+        <Ask
+          msg={
+            bulk === 'approve'
+              ? `Approve all ${pending} pending teams?`
+              : `Email a login link to ${noLogin} teams that have not set their password yet? (Brevo free plan: 300 emails a day)`
+          }
+          onYes={() => runBulk(bulk)}
+          onNo={() => setBulk(null)}
+        />
       ) : null}
     </>
   );
@@ -357,8 +462,8 @@ function Invites({ t }: { t: StaffTournament }) {
     <>
       <h1>Wild Cards</h1>
       <p className="sub">
-        {t.wildcardSlots} Wild Card places{open ? ` · ${open} invite${open > 1 ? 's' : ''} waiting` : ''}. Wild Card teams are <b>not shown on the public site</b> until
-        you place them.
+        {t.wildcardSlots} Wild Card places
+        {open ? ` · ${open} invite${open > 1 ? 's' : ''} waiting` : ''}. Wild Card teams are <b>not shown on the public site</b> until you place them.
       </p>
       <div className="card">
         <h3>Invite links</h3>
@@ -377,7 +482,15 @@ function Invites({ t }: { t: StaffTournament }) {
             </div>
             <input readOnly value={link} className="small" style={{ margin: '8px 0' }} />
             <div className="row">
-              <button className="btn small" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true), () => undefined)}>
+              <button
+                className="btn small"
+                onClick={() =>
+                  navigator.clipboard?.writeText(link).then(
+                    () => setCopied(true),
+                    () => undefined,
+                  )
+                }
+              >
                 {copied ? 'Copied' : 'Copy link'}
               </button>
               <a
@@ -481,7 +594,11 @@ function Settings({ t, onSaved }: { t: StaffTournament; onSaved: () => void }) {
           <div>
             <h2 style={{ margin: 0 }}>Registration</h2>
             <p className="sub" style={{ margin: '4px 0 0' }}>
-              {open ? 'Open: teams can register now.' : t.status === 'DRAFT' ? 'Hidden: the tournament is not shown to visitors yet.' : 'Closed: the form is off.'}
+              {open
+                ? 'Open: teams can register now.'
+                : t.status === 'DRAFT'
+                  ? 'Hidden: the tournament is not shown to visitors yet.'
+                  : 'Closed: the form is off.'}
             </p>
           </div>
           <button type="button" className={`btn ${open ? 'red' : 'green'}`} disabled={busy} onClick={() => setAsk(!open)}>
@@ -500,6 +617,8 @@ function Settings({ t, onSaved }: { t: StaffTournament; onSaved: () => void }) {
           }}
         />
       ) : null}
+
+      <DemoData tournamentId={t.id} onChanged={onSaved} />
 
       <form className="card" onSubmit={save} key={t.id + t.name + t.capacity}>
         <h2 style={{ marginTop: 0 }}>Tournament</h2>

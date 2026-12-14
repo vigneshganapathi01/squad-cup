@@ -4,7 +4,7 @@
 // Run: npm run db:local -w @justice/api   (port 55432, localhost only). Delete apps/api/.local-db to start over.
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DIR, PORT } from './local-env.mjs';
@@ -24,6 +24,9 @@ if (fresh) {
   const checks = res.at(-1).rows[0];
   console.log('Created the arena tables. Security checks:', Object.values(checks).every(Boolean) ? 'all true' : checks);
 }
+// Upgrades (the same files the owner runs on Supabase). Each is safe to run again, so run them every start.
+const upDir = join(here, '../../../infrastructure/database/upgrades');
+for (const f of readdirSync(upDir).filter((x) => x.endsWith('.sql')).sort()) await db.exec(readFileSync(join(upDir, f), 'utf8'));
 // Everything from here on runs as the API's own role, like on Supabase.
 await db.exec('set role arena_app; set search_path = arena');
 // A few connections (the API keeps one; helper scripts may open more). They share one session, so the

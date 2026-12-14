@@ -25,6 +25,8 @@ const csp = [
 ].join('; ');
 
 const config: NextConfig = {
+  // NEXT_DIST_DIR lets a second local copy (a test site on another port) run beside the usual one.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
   reactStrictMode: true,
   async rewrites() {

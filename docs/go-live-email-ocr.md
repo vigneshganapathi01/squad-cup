@@ -175,3 +175,26 @@ gcloud run services update justice-api --project don-justice-ocr --region asia-s
 - Email off: `gcloud run services update justice-api --region asia-southeast1 --remove-env-vars EMAIL_FROM` (emails then wait in the queue).
 - OCR off: `gcloud run services update justice-api --region asia-southeast1 --remove-env-vars OCR_URL`.
 - Remove the reader: `gcloud run services delete justice-ocr --region asia-south1`.
+
+## WhatsApp (Meta) and the features ported from the old demo (added 14 Dec 2026, local only, not live)
+
+**1. Database (you run this).** In the Supabase SQL editor, run
+`infrastructure/database/upgrades/2026-12-15-ported-features.sql`. It adds two columns
+(`teams.wa_opt_in`, `substitute_requests.answer`), is safe to run twice, and ends with a check query.
+
+**2. Meta secrets (you save these).** In Google Secret Manager (project `don-justice-ocr`), save the Meta
+permanent token as `whatsapp-token` and the Phone number ID as `whatsapp-phone-id`. Claude never reads them.
+
+**3. Claude's step (only after you say go).** Point `justice-api` at those two secrets
+(`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`) and deploy. Optional settings, with their defaults:
+`WHATSAPP_API_VERSION=v24.0`, `WHATSAPP_LANG=en`, `WHATSAPP_DAILY_CAP=240`,
+`WA_TPL_REGISTERED=team_registered`, `WA_TPL_APPROVED=team_approved`, `WA_TPL_UPDATE=team_update`.
+**Never set `DEMO_TOOLS` on live**: it turns on "Reset everything".
+
+**How sending works**
+- Only captains who ticked "Send me match updates on WhatsApp" at registration get automatic messages.
+  Everyone else stays in the hand-sent list (Admin → Messages → WhatsApp) as before.
+- `team_registered` {{5}} was the old demo's temporary password. The new site has none, so {{5}} says
+  "set it with the link in your email". Check the approved template text still reads well with that.
+- Meta's "won't work" answers (bad number, template not approved, no payment method) are marked
+  **Failed** with the reason; other errors are tried 3 times. "Retry automatically" puts failed ones back.

@@ -5,7 +5,12 @@ import { CurrentPrincipal, Public, RequirePermissions, TeamOnly } from '../auth/
 import type { Principal } from '../auth/principal';
 import { OpsService } from './ops.service';
 
-const https = z.string().trim().url().max(255).refine((u) => u.startsWith('https://'), 'Use an https:// link');
+const https = z
+  .string()
+  .trim()
+  .url()
+  .max(255)
+  .refine((u) => u.startsWith('https://'), 'Use an https:// link');
 const adSchema = z
   .object({
     sponsor: z.string().trim().max(80).optional(),
@@ -20,6 +25,8 @@ const adSchema = z
 const complaintSchema = z.object({ reason: z.string().trim().min(5, 'Say what happened').max(1000), matchId: z.string().max(40).optional() }).strict();
 const answerSchema = z.object({ answer: z.string().trim().min(1).max(1000), close: z.boolean().default(false) }).strict();
 const waSchema = z.object({ key: z.string().max(120), mobile: z.string().regex(/^\d{10,15}$/) }).strict();
+const waAllSchema = z.object({ items: z.array(waSchema).min(1).max(3000) }).strict();
+const waRetrySchema = z.object({ keys: z.array(z.string().max(120)).min(1).max(3000) }).strict();
 
 @Controller()
 export class OpsController {
@@ -40,7 +47,19 @@ export class OpsController {
   @RequirePermissions('registration.view')
   @Post('admin/tournaments/:id/whatsapp-sent')
   waSent(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(waSchema)) b: z.infer<typeof waSchema>) {
-    return this.ops.markWhatsapp(p, id, b.key, b.mobile);
+    return this.ops.markWhatsapp(p, id, [b]);
+  }
+
+  @RequirePermissions('registration.view')
+  @Post('admin/tournaments/:id/whatsapp-sent-all')
+  waSentAll(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(waAllSchema)) b: z.infer<typeof waAllSchema>) {
+    return this.ops.markWhatsapp(p, id, b.items);
+  }
+
+  @RequirePermissions('registration.view')
+  @Post('admin/tournaments/:id/whatsapp-retry')
+  waRetry(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(waRetrySchema)) b: z.infer<typeof waRetrySchema>) {
+    return this.ops.retryWhatsapp(p, id, b.keys);
   }
 
   @TeamOnly()
@@ -81,7 +100,12 @@ export class OpsController {
 
   @RequirePermissions('announcement.publish')
   @Patch('admin/ads/:id')
-  toggleAd(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(z.object({ isActive: z.boolean() }).strict())) b: { isActive: boolean }) {
+  toggleAd(
+    @CurrentPrincipal() p: Principal,
+    @Param('id') id: string,
+    @Body(new ZodPipe(z.object({ isActive: z.boolean() }).strict()))
+    b: { isActive: boolean },
+  ) {
     return this.ops.setAd(p, id, b.isActive);
   }
 

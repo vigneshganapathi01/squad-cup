@@ -790,6 +790,7 @@ export class CompetitionService {
               key: `stage-group:${stageId}:${team.id}`,
               to: team.loginEmail,
               template: 'stage-group',
+              teamId: team.id,
               payload: { team: team.name, tournament: t.name, stage: s.name, group: groupName(g.label, s.name, kind), slot: slot + 1, firstMatch: (firstAt.get(team.id) ?? day0).toISOString() },
             });
           }
@@ -853,6 +854,7 @@ export class CompetitionService {
               key: `stage-result:${stageId}:${team.id}`,
               to: team.loginEmail,
               template: 'stage-result',
+              teamId: team.id,
               payload: { team: team.name, tournament: t.name, stage: s.name, rank: r.rank, points: r.points, score: cs ? `${r.wins ?? 0} game win(s)` : `${r.points} points`, outcome: s.isFinal ? (r.rank === 1 ? 'Champions' : 'Tournament complete') : through ? 'Qualified for the next stage' : 'Eliminated' },
             });
           }
@@ -955,7 +957,7 @@ export class CompetitionService {
       async (tx) => {
         const teams = await tx.team.findMany({ where: { tournamentId, status: 'APPROVED' }, select: { id: true, name: true, loginEmail: true } });
         for (const team of teams) {
-          await this.outbox.queueEmail(tx, { key: `tournament-reminder:${tournamentId}:${team.id}`, to: team.loginEmail, template: 'tournament-reminder', payload: { tournament: t.name, team: team.name, when: whenText } });
+          await this.outbox.queueEmail(tx, { key: `tournament-reminder:${tournamentId}:${team.id}`, to: team.loginEmail, template: 'tournament-reminder', teamId: team.id, payload: { tournament: t.name, team: team.name, when: whenText } });
           n++;
         }
         await this.audit.log(p, { action: 'tournament.reminder', entity: 'tournament', entityId: tournamentId, summary: `${n} reminders queued` }, tx);
@@ -966,7 +968,7 @@ export class CompetitionService {
   }
 
   /** Teams that play in a match's room: its group, or (paired lobby) both pools. */
-  private async playTeamIds(m: { groupId: string | null; stage: { config: unknown }; group: { teams: Array<{ teamId: string }> } | null }, tx: Tx | PrismaService = this.prisma) {
+  async playTeamIds(m: { groupId: string | null; stage: { config: unknown }; group: { teams: Array<{ teamId: string }> } | null }, tx: Tx | PrismaService = this.prisma) {
     const pools = cfgOf(m.stage).lobbies?.[m.groupId ?? ''];
     if (pools) return (await tx.groupTeam.findMany({ where: { groupId: { in: pools } }, orderBy: { seed: 'asc' }, select: { teamId: true } })).map((x) => x.teamId);
     return m.group?.teams.map((x) => x.teamId) ?? [];
@@ -1211,5 +1213,17 @@ export class CompetitionService {
     await this.prisma.matchCheckin.upsert({ where: { matchId_teamId: { matchId, teamId: p.id } }, create: { matchId, teamId: p.id }, update: {} });
     await this.audit.log(p, { action: 'match.checkin', entity: 'match', entityId: matchId });
     return { ok: true };
+  }
+
+  /** Admin: check in every team of the match at once (demo checkinAll), e.g. when teams confirmed on a call. */
+  async checkInAll(p: Principal, matchId: string) {
+    const m = await this.matchFor(p, matchId, 'match.room.manage');
+    if (m.status === 'DONE' || m.status === 'SKIPPED') throw new BadRequestException('This match is already finished');
+    const ids = await this.playTeamIds(m);
+    await this.prisma.$transaction(async (tx) => {
+      for (const teamId of ids) await tx.matchCheckin.upsert({ where: { matchId_teamId: { matchId, teamId } }, create: { matchId, teamId }, update: {} });
+      await this.audit.log(p, { action: 'match.checkin_all', entity: 'match', entityId: matchId, summary: `${m.stage.name} · ${m.group?.label ?? ''} · Match ${m.gameNo}: ${ids.length} teams` }, tx);
+    });
+    return this.adminView(p, m.stage.tournamentId);
   }
 }
