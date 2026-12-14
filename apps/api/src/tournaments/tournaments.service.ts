@@ -82,7 +82,10 @@ export class TournamentsService {
     if (p.type !== 'staff') throw new ForbiddenException();
     const all = await this.prisma.tournament.findMany({
       orderBy: { createdAt: 'desc' },
-      select: { id: true, slug: true, name: true, status: true, capacity: true, wildcardSlots: true, regOpen: true, gameId: true },
+      select: {
+        id: true, slug: true, name: true, status: true, capacity: true, wildcardSlots: true, regOpen: true, gameId: true,
+        organiser: true, prizePool: true, regOpensAt: true, regClosesAt: true, startsAt: true, rules: true,
+      },
     });
     // Show only tournaments this staff member has any role in.
     return all.filter((t) => [...p.grants.values()].some((scopes) => scopes.has('*') || scopes.has(t.id)));

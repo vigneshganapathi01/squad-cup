@@ -1,19 +1,27 @@
 'use client';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { PublicPage } from '@/components/public-page';
-import { StagePath } from '@/components/stage-path';
+import { BracketView } from '@/components/bracket-views';
+import { useCompetition } from '@/components/competition-views';
+import type { TournamentInfo } from '@/lib/types';
 
-// Before the start there are no groups yet: the road to the Grand Final, stage by stage.
+// The demo site's Bracket page: Summary, Road map, Poster, Wild Card entry and one tab per stage.
+function Body({ t }: { t: TournamentInfo }) {
+  const q = useSearchParams();
+  const { c, err } = useCompetition(t.slug);
+  if (err) return <div className="errors">{err}</div>;
+  if (!c) return <p className="muted">Loading…</p>;
+  return <BracketView c={c} phase={q.get('phase') ?? 'summary'} organiser={t.organiser} />;
+}
+
 export default function BracketPage() {
   return (
     <PublicPage route="bracket">
       {(t) => (
-        <>
-          <div className="ov-head">
-            <h2>Road to the Grand Final</h2>
-          </div>
-          <StagePath t={t} />
-          <p className="muted">Groups and the full bracket appear here when the organiser publishes Stage 1.</p>
-        </>
+        <Suspense>
+          <Body t={t} />
+        </Suspense>
       )}
     </PublicPage>
   );

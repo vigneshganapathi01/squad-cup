@@ -16,7 +16,7 @@ async function bootstrap() {
   app.use(helmet());
   app.use(cookieParser());
   app.useBodyParser('json', { limit: '200kb' });
-  app.enableCors({ origin: e.WEB_ORIGINS, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE'] });
+  app.enableCors({ origin: e.WEB_ORIGINS, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] });
   app.enableShutdownHooks();
   await app.listen(e.PORT, '0.0.0.0');
   new Logger('API').log(`Listening on port ${e.PORT} (${e.NODE_ENV})`);

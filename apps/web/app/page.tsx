@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { PublicPage } from '@/components/public-page';
+import { Ads } from '@/components/ads';
 import { StagePath } from '@/components/stage-path';
 import { fmtDate, fmtTime } from '@/lib/look';
 import type { TournamentInfo } from '@/lib/types';
@@ -36,6 +37,7 @@ function Overview({ t }: { t: TournamentInfo }) {
         </Link>
       </div>
       <StagePath t={t} />
+      <Ads slug={t.slug} />
       <div className="grid ov">
         <div>
           <div className="ov-pre">

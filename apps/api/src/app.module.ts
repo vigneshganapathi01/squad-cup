@@ -4,8 +4,13 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditService } from './audit/audit.service';
 import { AuthModule } from './auth/auth.module';
 import { PrismaErrorsFilter } from './common/prisma-errors.filter';
+import { CompetitionController } from './competition/competition.controller';
+import { CompetitionService } from './competition/competition.service';
 import { HealthController } from './health.controller';
+import { OpsController } from './ops/ops.controller';
+import { OpsService } from './ops/ops.service';
 import { OutboxService } from './notifications/outbox.service';
+import { EmailSenderService } from './notifications/email-sender.service';
 import { OcrController } from './ocr/ocr.controller';
 import { OcrService } from './ocr/ocr.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -17,7 +22,7 @@ import { WildcardsController } from './wildcards/wildcards.controller';
 import { WildcardsService } from './wildcards/wildcards.service';
 
 @Global()
-@Module({ providers: [AuditService, OutboxService], exports: [AuditService, OutboxService] })
+@Module({ providers: [AuditService, OutboxService, EmailSenderService], exports: [AuditService, OutboxService, EmailSenderService] })
 class CoreModule {}
 
 @Module({
@@ -28,12 +33,14 @@ class CoreModule {}
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
     AuthModule,
   ],
-  controllers: [HealthController, TournamentsController, RegistrationsController, WildcardsController, OcrController],
+  controllers: [HealthController, TournamentsController, RegistrationsController, WildcardsController, OcrController, CompetitionController, OpsController],
   providers: [
     TournamentsService,
     RegistrationsService,
     WildcardsService,
     OcrService,
+    CompetitionService,
+    OpsService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_FILTER, useClass: PrismaErrorsFilter },
   ],

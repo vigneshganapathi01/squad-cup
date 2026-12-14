@@ -1,12 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import type { Tx } from '../prisma/prisma.service';
+import { EmailSenderService } from './email-sender.service';
 
 export interface EmailMessage {
   /** Same key = same message: a retried request never sends twice. */
   key: string;
   to: string;
-  template: 'team-registered' | 'team-decision' | 'set-password' | 'reset-password' | 'wildcard-invite';
+  template:
+    | 'team-registered'
+    | 'team-decision'
+    | 'set-password'
+    | 'reset-password'
+    | 'wildcard-invite'
+    | 'stage-group'
+    | 'stage-result'
+    | 'tournament-reminder'
+    | 'complaint-update';
   payload: Record<string, unknown>;
+}
+
+/** A WhatsApp message for the admin's queue (sent by hand with a wa.me link; never sent automatically). */
+export interface WhatsappMessage {
+  key: string;
+  /** Captain mobile. */
+  to: string;
+  template: 'match-result' | 'match-room' | 'match-reminder' | 'tournament-reminder' | 'complaint-update';
+  /** Must hold tournamentId, team and captain (used to fill the text). */
+  payload: Record<string, unknown> & { tournamentId: string; team: string; captain: string };
 }
 
 /**
@@ -15,6 +35,8 @@ export interface EmailMessage {
  */
 @Injectable()
 export class OutboxService {
+  constructor(private readonly sender: EmailSenderService) {}
+
   async queueEmail(tx: Tx, m: EmailMessage) {
     await tx.messageOutbox.upsert({
       where: { idempotencyKey: m.key },
@@ -27,5 +49,20 @@ export class OutboxService {
       },
       update: {},
     });
+    this.sender.kick();
+  }
+
+  async queueWhatsapp(tx: Tx, m: WhatsappMessage) {
+    await tx.messageOutbox.upsert({
+      where: { idempotencyKey: 'wa:' + m.key },
+      create: { idempotencyKey: 'wa:' + m.key, channel: 'WHATSAPP', toAddress: m.to, template: m.template, payload: m.payload as object },
+      update: {},
+    });
+  }
+
+  /** Captain name and mobile of each team, for WhatsApp messages. */
+  async captains(tx: Tx, teamIds: string[]) {
+    const ms = await tx.teamMember.findMany({ where: { teamId: { in: teamIds }, isCaptain: true }, select: { teamId: true, ign: true, mobile: true, team: { select: { name: true, loginEmail: true } } } });
+    return new Map(ms.map((m) => [m.teamId, { captain: m.ign, mobile: m.mobile, team: m.team.name, email: m.team.loginEmail }]));
   }
 }

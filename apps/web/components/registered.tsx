@@ -56,8 +56,9 @@ export function Registered({ r, tournamentName }: { r: RegisterResult; tournamen
         )}
       </p>
       <div className="notice" style={{ textAlign: 'left' }}>
-        📋 Save your <b>Team ID</b>. The organiser checks every entry; your login details for <b>My Team</b> will be sent to{' '}
-        <b>{r.emailTo}</b> once team logins open.
+        📧 We emailed a link to <b>{r.emailTo}</b> to set your team password. Check spam if you don&apos;t see the email in a few minutes.
+        <br />
+        Then log in on <b>My Team</b> with your captain email or Team ID and that password.
       </div>
       <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
         <Link className="btn" href="/login">

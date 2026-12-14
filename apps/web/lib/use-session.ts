@@ -10,6 +10,7 @@ export function useAuthed<T>(path: string | null, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'login' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!path) return;
@@ -41,7 +42,9 @@ export function useAuthed<T>(path: string | null, deps: unknown[] = []) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ...deps]);
+  }, [path, tick, ...deps]);
 
-  return { data, state, error, setData };
+  /** Load again (for example after saving). */
+  const reload = () => setTick((n) => n + 1);
+  return { data, state, error, setData, reload };
 }

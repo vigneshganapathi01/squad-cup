@@ -35,9 +35,7 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
     const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
     try {
       const r = await api<{ message: string }>('/auth/team/forgot-password', { method: 'POST', json: { email } });
-      // Emails are queued but not sent yet (the sender comes in a later phase), so don't promise one.
-      void r;
-      setResetMsg('Your request is saved. Password emails are not switched on yet, so please contact the organiser to get your login.');
+      setResetMsg(r.message);
     } catch (err) {
       setResetMsg(err instanceof ApiError ? err.message : 'Something went wrong.');
     }

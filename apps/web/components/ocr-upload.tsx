@@ -2,10 +2,11 @@
 import * as E from '@justice/engine';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import type { Competition, CGroup, CMatch, CStage } from '@/lib/competition';
 
 // Admin → Upload screenshots, in the current site's look (prototype/ocr.js). The browser sends the screenshots to
 // OUR API only; the API checks the staff login, asks the OCR service and links names to the registrations.
-// Publishing to a match comes with the matches step of the new system (not built yet), so this is a check-only view.
+// Pick the match first; Publish saves the checked table as that match's result (players linked by registered slot).
 
 interface Brief {
   id: string;
@@ -51,6 +52,22 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
   const [res, setRes] = useState<Result | null>(null);
   const [kills, setKills] = useState<Record<string, string>>({});
   const [ok, setOk] = useState<Record<string, boolean>>({});
+  const [comp, setComp] = useState<Competition | null>(null);
+  const [matchId, setMatchId] = useState('');
+  const [teamFix, setTeamFix] = useState<Record<number, string>>({});
+  const [pubMsg, setPubMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    api<Competition>(`/admin/tournaments/${tournamentId}/competition`).then(setComp, () => setComp(null));
+  }, [tournamentId]);
+  const open: Array<{ st: CStage; g: CGroup; m: CMatch }> = (comp?.stages ?? [])
+    .filter((st) => st.status === 'published')
+    .flatMap((st) =>
+      st.kind !== 'cs'
+        ? st.groups.flatMap((g) => g.matches.filter((m) => m.resultStatus !== 'APPROVED' && m.resultStatus !== 'SKIPPED').map((m) => ({ st, g, m })))
+        : [],
+    );
+  const target = open.find((x) => x.m.id === matchId) ?? null;
 
   useEffect(() => {
     api<{ enabled: boolean }>('/admin/ocr/status')
@@ -93,6 +110,46 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
   }, [sorted]);
 
   const key = (r: Rank, j: number) => `${r.rank}:${j}`;
+  const teamOfRank = (r: Rank) => teamFix[r.rank] || r.team?.id || '';
+
+  async function publish() {
+    if (!res || !target) return;
+    setPubMsg(null);
+    const problems: string[] = [];
+    const used = new Set<string>();
+    const results = sorted.map((r) => {
+      const teamId = teamOfRank(r);
+      if (!teamId) problems.push(`#${r.rank}: choose the team`);
+      else if (!target.g.teams.some((t) => t.id === teamId)) problems.push(`#${r.rank}: that team is not in ${target.g.name}`);
+      if (used.has(teamId)) problems.push(`#${r.rank}: a team is used twice`);
+      used.add(teamId);
+      const players = r.players.map((p, j) => {
+        const k = killsOf(r, j);
+        if (k === null || !Number.isInteger(k) || k < 0) problems.push(`#${r.rank}: eliminations missing for ${p.read || 'a player'}`);
+        if (p.alsoIn.length && !p.link) problems.push(`#${r.rank}: ${p.read} is registered for another team`);
+        const slot = p.link?.slot ?? (ok[key(r, j)] ? p.suggestion?.slot : undefined);
+        if (!p.link && !ok[key(r, j)]) problems.push(`#${r.rank}: tick Verified for ${p.read || 'a player'}`);
+        return {
+          slot,
+          subName: slot ? undefined : p.read.slice(0, 40),
+          kills: k ?? 0,
+          ocrText: p.read.slice(0, 80),
+          ocrConfidence: p.conf,
+          verified: !!p.link || !!ok[key(r, j)],
+        };
+      });
+      return { teamId, place: r.rank, players };
+    });
+    if (problems.length) return setPubMsg({ ok: false, text: [...new Set(problems)].slice(0, 6).join(' · ') });
+    try {
+      await api(`/admin/matches/${target.m.id}/results`, { method: 'PUT', json: { results, approve: true, source: 'ocr' } });
+      setPubMsg({ ok: true, text: `Published to ${target.st.name} · ${target.g.name} · Match ${target.m.no}. Teams not in the screenshots are no-shows.` });
+      setComp(await api<Competition>(`/admin/tournaments/${tournamentId}/competition`));
+      setMatchId('');
+    } catch (e) {
+      setPubMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Could not publish.' });
+    }
+  }
   const killsOf = (r: Rank, j: number) => {
     const v = kills[key(r, j)];
     if (v !== undefined) return v === '' ? null : Number(v);
@@ -103,16 +160,29 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
     <>
       <h1>Upload screenshots</h1>
       <p className="sub">
-        Upload the Free Fire result screen of a match. The reader finds every team, player and elimination and links each
-        name to the team&apos;s registration. You check the table.
+        Upload the Free Fire result screen of a match. The reader finds every team, player and elimination and links each name to the team&apos;s registration.
+        You check the table.
       </p>
       {enabled === false ? (
         <div className="notice" style={{ marginBottom: 12 }}>
-          <b>Screenshot reader not connected.</b> Set <code>OCR_URL</code> and <code>OCR_API_KEY</code> in the API&apos;s
-          settings, and the same key on the OCR service.
+          <b>Screenshot reader not connected.</b> Set <code>OCR_URL</code> and <code>OCR_API_KEY</code> in the API&apos;s settings, and the same key on the OCR
+          service.
         </div>
       ) : null}
       <div className="card">
+        <label>
+          Match
+          <select value={matchId} onChange={(e) => setMatchId(e.target.value)}>
+            <option value="">Choose the match these screenshots are from…</option>
+            {open.map((x) => (
+              <option key={x.m.id} value={x.m.id}>
+                {x.st.name} · {x.g.name} · Match {x.m.no}
+                {x.m.map ? ` · ${x.m.map}` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {comp && !open.length ? <p className="small muted">No match is waiting for results. You can still read screenshots to check them.</p> : null}
         <div className="ocr-slots">
           {[0, 1].map((i) => (
             <label key={i} className={`ocr-slot${shots[i] ? ' has' : ''}`}>
@@ -177,8 +247,7 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
             </span>
           </div>
           <p className="small ocr-tally">
-            Tournament list check: <span className="good">{tally.ok} match their team&apos;s registration</span> · {tally.check}{' '}
-            to check
+            Tournament list check: <span className="good">{tally.ok} match their team&apos;s registration</span> · {tally.check} to check
             {tally.other ? <span className="bad"> · {tally.other} registered for another team</span> : null}
           </p>
           <div className="tw">
@@ -208,6 +277,21 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                     <td className="ocr-tcell" rowSpan={n}>
                       <b>{r.team ? r.team.name : 'Team not found'}</b>
                       {r.team ? <div className="small muted">{r.team.code}</div> : null}
+                      {target ? (
+                        <select
+                          aria-label={`Team at rank ${r.rank}`}
+                          value={teamOfRank(r)}
+                          onChange={(e) => setTeamFix((f) => ({ ...f, [r.rank]: e.target.value }))}
+                          style={{ maxWidth: 170 }}
+                        >
+                          <option value="">Choose team…</option>
+                          {target.g.teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
                       <div>
                         {!r.team ? (
                           <span className="badge b-bad">Not on the tournament list</span>
@@ -293,9 +377,7 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
                             ) : (
                               <span className="muted">Not on this team&apos;s list</span>
                             )}
-                            {p.alsoIn.length ? (
-                              <div className="bad">Registered for {p.alsoIn.map((x) => x.name).join(', ')}</div>
-                            ) : null}
+                            {p.alsoIn.length ? <div className="bad">Registered for {p.alsoIn.map((x) => x.name).join(', ')}</div> : null}
                           </td>
                           <td>
                             {p.killsCrop ? (
@@ -337,8 +419,18 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
               })}
             </table>
           </div>
-          <div className="notice" style={{ marginTop: 12 }}>
-            Publishing this result to a match comes with the matches step of the new system. Nothing is saved yet.
+          {pubMsg ? (
+            <div className={pubMsg.ok ? 'notice' : 'errors'} style={{ marginTop: 12 }}>
+              {pubMsg.text}
+            </div>
+          ) : null}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button type="button" className="btn green" disabled={!target || busy} onClick={publish}>
+              Publish result
+            </button>
+            <span className="small muted">
+              {target ? `To ${target.st.name} · ${target.g.name} · Match ${target.m.no}. Standings update at once.` : 'Choose the match at the top first.'}
+            </span>
           </div>
         </div>
       ) : null}

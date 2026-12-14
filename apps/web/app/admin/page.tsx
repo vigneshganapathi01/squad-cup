@@ -6,6 +6,10 @@ import { api, ApiError, logout } from '@/lib/api';
 import { ADMIN_ICON } from '@/lib/icons';
 import { Avatar, Errors, StatusBadge } from '@/lib/look';
 import { OcrUpload } from '@/components/ocr-upload';
+import { Ask } from '@/components/ask';
+import { AdminStages } from '@/components/admin-stages';
+import { AdminRoom, AdminResults } from '@/components/admin-room';
+import { AdminAds, AdminComplaints, AdminLog, AdminWhatsapp, downloadCsv } from '@/components/admin-ops';
 import type { AdminTeam, TeamStatus } from '@/lib/types';
 import { useAuthed } from '@/lib/use-session';
 
@@ -18,6 +22,12 @@ interface StaffTournament {
   capacity: number;
   wildcardSlots: number;
   regOpen: boolean;
+  organiser: string | null;
+  prizePool: string | null;
+  regOpensAt: string | null;
+  regClosesAt: string | null;
+  startsAt: string | null;
+  rules: string | null;
 }
 interface Invite {
   id: string;
@@ -28,7 +38,7 @@ interface Invite {
   team: { code: string; name: string; status: TeamStatus } | null;
 }
 type Action = 'APPROVE' | 'REJECT' | 'WITHDRAW' | 'PROMOTE' | 'RESTORE';
-type View = 'teams' | 'wildcards' | 'ocr';
+type View = 'teams' | 'wildcards' | 'stages' | 'room' | 'results' | 'ocr' | 'whatsapp' | 'complaints' | 'ads' | 'log' | 'settings';
 
 const ACTIONS: Record<TeamStatus, Action[]> = {
   PENDING: ['APPROVE', 'REJECT', 'WITHDRAW'],
@@ -43,7 +53,7 @@ const FILTERS = ['all', 'pending', 'approved', 'waitlist', 'rejected', 'withdraw
 
 export default function AdminPage() {
   const router = useRouter();
-  const { data: tournaments, state, error } = useAuthed<StaffTournament[]>('/admin/tournaments');
+  const { data: tournaments, state, error, reload } = useAuthed<StaffTournament[]>('/admin/tournaments');
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<View>('teams');
   const t = tournaments?.find((x) => x.id === picked) ?? tournaments?.[0] ?? null;
@@ -65,7 +75,15 @@ export default function AdminPage() {
   const nav: Array<[View, string, string]> = [
     ['teams', 'Teams', 'admin/teams'],
     ['wildcards', 'Wild Cards', 'admin/wildcards'],
+    ['stages', 'Stages & groups', 'admin/stages'],
+    ['room', 'Room panel', 'room'],
+    ['results', 'Results', 'admin/results'],
     ['ocr', 'Upload screenshots', 'admin/ocr'],
+    ['whatsapp', 'Messages', 'admin/whatsapp'],
+    ['complaints', 'Complaints', 'admin/complaints'],
+    ['ads', 'Ads', 'admin/ads'],
+    ['log', 'Activity log', 'admin/log'],
+    ['settings', 'Settings', 'admin/settings'],
   ];
   return (
     <div className="admin">
@@ -122,26 +140,29 @@ export default function AdminPage() {
         </div>
       </aside>
       <div className="admin-main">
-        {view === 'teams' ? <Teams t={t} /> : view === 'wildcards' ? <Invites t={t} /> : <OcrUpload tournamentId={t.id} />}
-      </div>
-    </div>
-  );
-}
-
-/** In-page "Are you sure?" box (demo .ask-pop), instead of the browser's confirm(). */
-function Ask({ msg, onYes, onNo }: { msg: string; onYes: () => void; onNo: () => void }) {
-  return (
-    <div className="ask-pop" role="dialog" aria-modal="true" onClick={(e) => e.target === e.currentTarget && onNo()}>
-      <div className="card">
-        <p>{msg}</p>
-        <div className="row">
-          <button type="button" className="btn ghost" onClick={onNo}>
-            Cancel
-          </button>
-          <button type="button" className="btn" onClick={onYes} autoFocus>
-            OK
-          </button>
-        </div>
+        {view === 'teams' ? (
+          <Teams t={t} />
+        ) : view === 'wildcards' ? (
+          <Invites t={t} />
+        ) : view === 'stages' ? (
+          <AdminStages tournamentId={t.id} slots={t.capacity} wildCards={t.wildcardSlots} />
+        ) : view === 'room' ? (
+          <AdminRoom tournamentId={t.id} canApprove />
+        ) : view === 'results' ? (
+          <AdminResults tournamentId={t.id} />
+        ) : view === 'whatsapp' ? (
+          <AdminWhatsapp tournamentId={t.id} />
+        ) : view === 'complaints' ? (
+          <AdminComplaints tournamentId={t.id} />
+        ) : view === 'ads' ? (
+          <AdminAds tournamentId={t.id} />
+        ) : view === 'log' ? (
+          <AdminLog />
+        ) : view === 'settings' ? (
+          <Settings t={t} onSaved={reload} />
+        ) : (
+          <OcrUpload tournamentId={t.id} />
+        )}
       </div>
     </div>
   );
@@ -185,6 +206,20 @@ function Teams({ t }: { t: StaffTournament }) {
     <>
       <div className="row between">
         <h1>Teams</h1>
+        {teams?.length ? (
+          <button
+            type="button"
+            className="btn ghost small"
+            onClick={() =>
+              downloadCsv(`teams-${t.slug}.csv`, [
+                ['Team ID', 'Team', 'Entry', 'Status', 'Slot', 'Captain email', 'Player', 'In Game Name', 'UID', 'Mobile', 'Player email'],
+                ...teams.flatMap((x) => x.members.map((m) => [x.code, x.name, x.entry, x.status, x.slotNo, x.loginEmail, m.isSub ? 'Sub' : m.slot, m.ign, m.gameUid, m.mobile, m.email ?? ''])),
+              ])
+            }
+          >
+            Export CSV
+          </button>
+        ) : null}
       </div>
       <p className="sub">
         {filled}/{t.capacity} slots filled.
@@ -383,6 +418,133 @@ function Invites({ t }: { t: StaffTournament }) {
           </div>
         ))}
       </div>
+    </>
+  );
+}
+
+/** <input type="datetime-local"> wants local time without a zone; the API takes ISO. */
+const toLocal = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
+
+/** Admin → Settings (demo viewSettings): tournament details and the registration switch. */
+function Settings({ t, onSaved }: { t: StaffTournament; onSaved: () => void }) {
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<null | boolean>(null);
+
+  async function patch(body: Record<string, unknown>, done: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api(`/admin/tournaments/${t.id}`, { method: 'PATCH', json: body });
+      setMsg({ ok: true, text: done });
+      onSaved();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not save.' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const text = (k: string) => String(fd.get(k) ?? '').trim();
+    await patch(
+      {
+        name: text('name'),
+        organiser: text('organiser') || null,
+        prizePool: text('prizePool') || null,
+        capacity: Number(text('capacity')),
+        wildcardSlots: Number(text('wildcardSlots')),
+        regOpensAt: fromLocal(text('regOpensAt')),
+        regClosesAt: fromLocal(text('regClosesAt')),
+        startsAt: fromLocal(text('startsAt')),
+        rules: text('rules') || null,
+      },
+      'Settings saved.',
+    );
+  }
+
+  const open = t.regOpen && t.status === 'REGISTRATION';
+  return (
+    <>
+      <h1>Settings</h1>
+      {msg ? <div className={msg.ok ? 'notice' : 'errors'}>{msg.text}</div> : null}
+
+      <div className="card">
+        <div className="row between">
+          <div>
+            <h2 style={{ margin: 0 }}>Registration</h2>
+            <p className="sub" style={{ margin: '4px 0 0' }}>
+              {open ? 'Open: teams can register now.' : t.status === 'DRAFT' ? 'Hidden: the tournament is not shown to visitors yet.' : 'Closed: the form is off.'}
+            </p>
+          </div>
+          <button type="button" className={`btn ${open ? 'red' : 'green'}`} disabled={busy} onClick={() => setAsk(!open)}>
+            {open ? 'Close registration' : 'Open registration'}
+          </button>
+        </div>
+      </div>
+      {ask !== null ? (
+        <Ask
+          msg={ask ? 'Open registration? The tournament becomes visible and teams can register.' : 'Close registration? The form stops taking new teams.'}
+          onNo={() => setAsk(null)}
+          onYes={() => {
+            const o = ask;
+            setAsk(null);
+            void patch(o ? { status: 'REGISTRATION', regOpen: true } : { regOpen: false }, o ? 'Registration is open.' : 'Registration is closed.');
+          }}
+        />
+      ) : null}
+
+      <form className="card" onSubmit={save} key={t.id + t.name + t.capacity}>
+        <h2 style={{ marginTop: 0 }}>Tournament</h2>
+        <div className="grid g2">
+          <label>
+            Name
+            <input name="name" defaultValue={t.name} required minLength={3} maxLength={120} />
+          </label>
+          <label>
+            Organiser
+            <input name="organiser" defaultValue={t.organiser ?? ''} maxLength={120} />
+          </label>
+          <label>
+            Prize pool
+            <input name="prizePool" defaultValue={t.prizePool ?? ''} maxLength={80} placeholder="₹50,000" />
+          </label>
+          <label>
+            Slots (multiple of 12)
+            <input name="capacity" type="number" min={24} step={12} defaultValue={t.capacity} required />
+          </label>
+          <label>
+            Wild Card places
+            <input name="wildcardSlots" type="number" min={0} max={500} defaultValue={t.wildcardSlots} required />
+          </label>
+          <label>
+            Registration opens
+            <input name="regOpensAt" type="datetime-local" defaultValue={toLocal(t.regOpensAt)} />
+          </label>
+          <label>
+            Registration closes
+            <input name="regClosesAt" type="datetime-local" defaultValue={toLocal(t.regClosesAt)} />
+          </label>
+          <label>
+            Tournament starts
+            <input name="startsAt" type="datetime-local" defaultValue={toLocal(t.startsAt)} />
+          </label>
+        </div>
+        <label>
+          Rules (shown on the Rules page)
+          <textarea name="rules" rows={8} defaultValue={t.rules ?? ''} maxLength={20000} />
+        </label>
+        <button className="btn" disabled={busy}>
+          {busy ? 'Saving…' : 'Save settings'}
+        </button>
+      </form>
     </>
   );
 }

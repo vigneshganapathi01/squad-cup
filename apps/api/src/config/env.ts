@@ -24,6 +24,11 @@ const schema = z.object({
   OCR_API_KEY: z.string().optional(),
   /** Where the browser sees the /auth routes. '/auth' when the site calls the API directly; '/api/auth' when the
    *  website forwards /api/* to the API (production on Vercel), so the login cookie keeps working. */
+  /** Brevo API key (from Secret Manager). Without it, emails wait in the outbox and are not sent. */
+  BREVO_API_KEY: z.string().optional(),
+  /** Sender address verified in Brevo, and the name shown to teams. */
+  EMAIL_FROM: z.string().email().optional(),
+  EMAIL_FROM_NAME: z.string().max(60).default('Justice Cup'),
   COOKIE_PATH: z.string().regex(/^\/[a-z/]*$/).default('/auth'),
   /** How many proxies sit in front of the API (1 = Caddy or Cloud Run alone; 2 = Vercel + Cloud Run). */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
