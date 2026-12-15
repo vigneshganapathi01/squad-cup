@@ -198,6 +198,8 @@ export class TeamToolsService {
       where: { id: teamId },
       data: { name, activeName: active ? name.toLowerCase() : null, loginEmail, activeLoginEmail: active ? loginEmail : null },
     });
+    const old = team.members.find((m) => m.isCaptain);
+    if (active) await this.outbox.loginChanged(tx, team, { email: team.loginEmail, mobile: old?.mobile, ign: old?.ign });
     return { team, before: team.members.map((m) => `${m.slot}:${m.ign}`).join(', '), after: check.roster.map((m) => `${m.slot}:${m.ign}`).join(', ') };
   }
 
@@ -387,6 +389,7 @@ export class TeamToolsService {
           await tx.team.update({ where: { id: team.id }, data: { loginEmail: email, activeLoginEmail: isActive(team.status) ? email : null } });
         }
         await this.writeRoster(tx, team, roster);
+        if (r.slot === 1) await this.outbox.loginChanged(tx, team, { email: team.loginEmail, mobile: out?.mobile, ign: out?.ign });
       }
       await tx.substituteRequest.update({
         where: { id: r.id },

@@ -1,7 +1,11 @@
 import { groupText, scoreText } from './email-templates';
+import { waFill, waMessage } from './whatsapp-templates';
 
-// Old site WA_TPL texts, filled from the email that was queued for the same event.
+// The message text for a captain: the matching WhatsApp template, filled in. The wordings below are only for what no template
+// can say (ClashSquad scores, a match without a map) and for messages queued before the templates came in.
 export function waText(template: string, d: Record<string, unknown>, captain: string): string | null {
+  const m = waMessage(template, d, captain);
+  if (m) return waFill(m.name, m.params);
   switch (template) {
     case 'team-registered':
       return `Hi ${captain}, your team ${d.teamName} is registered for ${d.tournament}. Your Team ID is ${d.code}. Please check your email inbox and watch My Team for your registration status.`;

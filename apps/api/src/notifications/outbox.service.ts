@@ -12,9 +12,14 @@ export interface EmailMessage {
     | 'team-decision'
     | 'set-password'
     | 'reset-password'
+    | 'staff-reset-password'
     | 'wildcard-invite'
     | 'stage-group'
     | 'stage-result'
+    | 'match-moved'
+    | 'match-cancelled'
+    | 'password-changed'
+    | 'login-changed'
     | 'tournament-reminder'
     | 'complaint-update';
   payload: Record<string, unknown>;
@@ -23,7 +28,7 @@ export interface EmailMessage {
 }
 
 /** Emails that also go to the captain on WhatsApp (old site: the same events had a WhatsApp text). */
-const WA_FROM_EMAIL = new Set(['team-registered', 'team-decision', 'stage-group', 'stage-result', 'tournament-reminder', 'complaint-update']);
+const WA_FROM_EMAIL = new Set(['team-registered', 'team-decision', 'stage-group', 'stage-result', 'tournament-reminder', 'complaint-update', 'match-moved', 'match-cancelled', 'password-changed', 'login-changed']);
 
 /** A WhatsApp message for the admin's queue (sent by hand with a wa.me link; never sent automatically). */
 export interface WhatsappMessage {
@@ -39,6 +44,11 @@ export interface WhatsappMessage {
     | 'match-result'
     | 'match-room'
     | 'match-reminder'
+    | 'match-moved'
+    | 'match-cancelled'
+    | 'password-changed'
+    | 'login-changed'
+    | 'next-tournament'
     | 'tournament-reminder'
     | 'complaint-update';
   /** Must hold tournamentId, team and captain (used to fill the text). */
@@ -83,6 +93,38 @@ export class OutboxService {
       update: {},
     });
     this.wa.kick();
+  }
+
+  /** A match got a new time or was cancelled: older messages about it that have not gone out yet would now be wrong. */
+  async dropMatchMessages(tx: Tx, matchId: string) {
+    await tx.messageOutbox.deleteMany({
+      where: {
+        status: 'PENDING',
+        OR: ['match-room', 'match-reminder', 'match-moved', 'match-cancelled'].flatMap((k) => [
+          { idempotencyKey: { startsWith: `${k}:${matchId}:` } },
+          { idempotencyKey: { startsWith: `wa:${k}:${matchId}:` } },
+        ]),
+      },
+    });
+  }
+
+  /**
+   * The captain's email or mobile changed: tell the new address, and the old one too, so a change nobody asked for is noticed.
+   * Call it after the new captain details are saved.
+   */
+  async loginChanged(tx: Tx, team: { id: string; tournamentId: string; name: string; tournament: { name: string } }, old: { email: string; mobile?: string; ign?: string }) {
+    const cap = (await this.captains(tx, [team.id])).get(team.id);
+    if (!cap) return;
+    const mail = cap.email !== old.email;
+    const phone = !!old.mobile && cap.mobile !== old.mobile;
+    if (!mail && !phone) return;
+    const now = new Date().toISOString();
+    const what = mail && phone ? 'captain email and mobile number' : mail ? 'captain email' : 'captain mobile number';
+    const payload = { tournamentId: team.tournamentId, teamId: team.id, tournament: team.tournament.name, team: cap.team, captain: cap.captain, what, at: now };
+    const key = `login-changed:${team.id}:${Date.now()}`;
+    await this.queueEmail(tx, { key, to: cap.email, template: 'login-changed', teamId: team.id, payload });
+    if (mail) await this.queueEmail(tx, { key: `${key}:old`, to: old.email, template: 'login-changed', payload });
+    if (phone) await this.queueWhatsapp(tx, { key: `${key}:oldwa`, to: old.mobile!, template: 'login-changed', payload: { ...payload, captain: old.ign ?? cap.captain } });
   }
 
   /** Captain name and mobile of each team, for WhatsApp messages. */

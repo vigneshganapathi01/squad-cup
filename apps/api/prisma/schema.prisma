@@ -234,6 +234,12 @@ model Tournament {
   formatConfig     Json?            @map("format_config")
   prizePool        String?          @map("prize_pool") @db.VarChar(80)
   rules            String?          @db.Text
+  /// Rules page lists, one rule per line (null = the standard rules).
+  rulesMatch       String?          @map("rules_match") @db.Text
+  rulesFair        String?          @map("rules_fair") @db.Text
+  /// Holds automatic WhatsApp messages in the queue while true.
+  notifyPaused     Boolean          @default(false) @map("notify_paused")
+  logoId           String?          @map("logo_id") @db.Char(36)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -247,6 +253,9 @@ model Tournament {
   announcements   Announcement[]
   ads             Ad[]
   complaints      Complaint[]
+  logo            Media?           @relation("TournamentLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  media           Media[]          @relation("TournamentMedia")
+  sponsors        Sponsor[]
 
   @@index([status])
   @@map("tournaments")
@@ -294,6 +303,8 @@ model Team {
   passwordHash     String?    @map("password_hash") @db.VarChar(255)
   /// The captain agreed to get match updates on WhatsApp (Meta templates).
   waOptIn          Boolean    @default(false) @map("wa_opt_in")
+  /// The captain asked to hear about the next tournament (marketing, so it has its own tick).
+  newsOptIn        Boolean    @default(false) @map("news_opt_in")
   failedLogins     Int        @default(0) @map("failed_logins")
   lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(3)
   decidedAt        DateTime?  @map("decided_at") @db.Timestamptz(3)
@@ -523,6 +534,8 @@ model Match {
   startedAt    DateTime?    @map("started_at") @db.Timestamptz(3)
   approvedAt   DateTime?    @map("approved_at") @db.Timestamptz(3)
   approvedById String?      @map("approved_by_id") @db.Char(36)
+  /// Set while the match is cancelled (status SKIPPED). A new time clears it.
+  cancelReason String?      @map("cancel_reason") @db.VarChar(200)
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -534,6 +547,7 @@ model Match {
   results     MatchResult[]
   ocrJobs     OcrJob[]
   complaints  Complaint[]
+  shots       Media[]
 
   @@unique([stageId, groupId, gameNo])
   @@index([status])
@@ -773,14 +787,61 @@ model Ad {
   mediaKey     String?   @map("media_key") @db.VarChar(255)
   mediaType    String?   @map("media_type") @db.VarChar(20) // image | video
   linkUrl      String?   @map("link_url") @db.VarChar(255)
+  /// An uploaded file (instead of the link in mediaKey).
+  mediaId      String?   @map("media_id") @db.Char(36)
+  sortOrder    Int       @default(0) @map("sort_order")
   isActive     Boolean   @default(true) @map("is_active")
   startsAt     DateTime? @map("starts_at") @db.Timestamptz(3)
   endsAt       DateTime? @map("ends_at") @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   tournament Tournament? @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  media      Media?      @relation(fields: [mediaId], references: [id], onDelete: SetNull)
 
   @@map("ads")
+  @@schema("arena")
+}
+
+/// Uploaded files: ads, sponsor logos, the tournament logo, complaint screenshots (isPublic = false: staff only).
+model Media {
+  id           String   @id @default(uuid()) @db.Char(36)
+  tournamentId String   @map("tournament_id") @db.VarChar(40)
+  mime         String   @db.VarChar(40)
+  size         Int
+  data         Bytes
+  isPublic     Boolean  @default(true) @map("is_public")
+  /// A result screenshot of this match (never public).
+  matchId      String?  @map("match_id") @db.Char(36)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament   @relation("TournamentMedia", fields: [tournamentId], references: [id], onDelete: Cascade)
+  match      Match?       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  logoOf     Tournament[] @relation("TournamentLogo")
+  ads        Ad[]
+  sponsors   Sponsor[]
+
+  @@index([tournamentId])
+  @@index([matchId])
+  @@map("media")
+  @@schema("arena")
+}
+
+/// Sponsors on the Overview page (name, logo, optional link), in sortOrder.
+model Sponsor {
+  id           String   @id @default(uuid()) @db.Char(36)
+  tournamentId String   @map("tournament_id") @db.VarChar(40)
+  name         String   @db.VarChar(80)
+  logoId       String?  @map("logo_id") @db.Char(36)
+  linkUrl      String?  @map("link_url") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  logo       Media?     @relation(fields: [logoId], references: [id], onDelete: SetNull)
+
+  @@index([tournamentId])
+  @@map("sponsors")
   @@schema("arena")
 }
 

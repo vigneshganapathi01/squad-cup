@@ -1,23 +1,14 @@
 'use client';
+import { useCompetition } from '@/components/competition-views';
 import { PublicPage } from '@/components/public-page';
+import { RULES_FAIR, RULES_MATCH } from '@/lib/rules';
+import type { TournamentInfo } from '@/lib/types';
 
-// Demo app.js viewInfo(): points table and the default match-day / fair-play rules.
+// Demo app.js viewInfo(): points table the admin's match-day and fair-play rules (Settings), and Champion Rush.
 const POINTS = [12, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0];
-const RULES_MATCH = [
-  'Check in on My Team before every match',
-  'Room ID and password appear 15 minutes before the start',
-  'Join with your slot number. Late teams get 0 points',
-  'No restart for disconnects',
-  'Never share room details',
-];
-const RULES_FAIR = [
-  'Only your 4 registered players may play',
-  'No hacks, panels, emulators or teaming',
-  'Complaints within 30 minutes, with a screenshot',
-  "The organiser's decision is final",
-];
 
-function Info() {
+function Info({ t }: { t: TournamentInfo }) {
+  const { c } = useCompetition(t.slug);
   return (
     <div className="grid g2">
       <div className="card glass">
@@ -45,7 +36,7 @@ function Info() {
         <div className="card glass">
           <div className="eyebrow">Match day</div>
           <ul className="ticks">
-            {RULES_MATCH.map((x) => (
+            {(t.rulesMatch.length ? t.rulesMatch : RULES_MATCH).map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>
@@ -53,16 +44,31 @@ function Info() {
         <div className="card glass">
           <div className="eyebrow">Fair play</div>
           <ul className="ticks">
-            {RULES_FAIR.map((x) => (
+            {(t.rulesFair.length ? t.rulesFair : RULES_FAIR).map((x) => (
               <li key={x}>{x}</li>
             ))}
           </ul>
         </div>
+        {c?.format.finalMode === 'rush' ? (
+          <div className="card glass">
+            <div className="eyebrow">Grand Final · Champion Rush</div>
+            <p className="small muted" style={{ margin: '8px 0 0' }}>
+              A team that reaches <b style={{ color: 'var(--ink)' }}>{c.format.rushTarget} points</b> is on match point. The first team on match point to win a
+              Booyah is the champion. If nobody does by the last match, the team with the most points wins.
+            </p>
+          </div>
+        ) : null}
+        {t.rules ? (
+          <div className="card glass">
+            <div className="eyebrow">More rules</div>
+            <p style={{ margin: '8px 0 0', whiteSpace: 'pre-line' }}>{t.rules}</p>
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
 export default function InfoPage() {
-  return <PublicPage route="info">{() => <Info />}</PublicPage>;
+  return <PublicPage route="info">{(t) => <Info t={t} />}</PublicPage>;
 }

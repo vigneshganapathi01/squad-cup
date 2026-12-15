@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src", "prisma/seed.ts"],
+  "include": ["src", "prisma/seed.ts", "prisma/staff-link.ts"],
   "exclude": ["test", "**/*.spec.ts"]
 }

@@ -14,6 +14,13 @@ export interface TournamentInfo {
   startsAt: string | null;
   prizePool: string | null;
   rules: string | null;
+  /** The admin's Rules page lists; empty = the standard rules. */
+  rulesMatch: string[];
+  rulesFair: string[];
+  logoUrl: string | null;
+  sponsors: Array<{ id: string; name: string; logoUrl: string | null; linkUrl: string | null }>;
+  /** At least one stage is published. */
+  started: boolean;
   slotsFilled: number;
   waitlist: number;
   game: { id: string; name: string; teamSize: number; maxSubs: number; uidLabel: string };

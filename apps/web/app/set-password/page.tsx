@@ -45,7 +45,7 @@ export default function SetPasswordPage() {
     return (
       <div className="card glass" style={{ maxWidth: 520, margin: 'auto', textAlign: 'center' }}>
         <h1>Link not complete</h1>
-        <p className="muted">Open the full link from your email. If it has expired, use &quot;Forgot or didn&apos;t get the password?&quot; on My Team.</p>
+        <p className="muted">Open the full link from your email. If it has expired, ask for a new one under &quot;Forgot password?&quot; on the login page.</p>
       </div>
     );
   if (done)

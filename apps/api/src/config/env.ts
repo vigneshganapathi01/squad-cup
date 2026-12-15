@@ -39,7 +39,7 @@ const schema = z.object({
   EMAIL_FROM: z.string().email().optional(),
   EMAIL_FROM_NAME: z.string().max(60).default('Justice Cup'),
   /** Meta WhatsApp Cloud API (from Secret Manager): permanent System User token and the Phone number ID.
-   *  Without both, WhatsApp messages wait in Admin → Messages for the manual wa.me button. */
+   *  Without both, WhatsApp messages wait in Admin → WhatsApp for the manual wa.me button. */
   WHATSAPP_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_ID: z
     .string()
@@ -57,6 +57,8 @@ const schema = z.object({
     .default('en'),
   /** New Meta accounts may message 250 different people a day; stay under it. */
   WHATSAPP_DAILY_CAP: z.coerce.number().int().min(1).max(100_000).default(240),
+  /** basic = the 3 templates named below · full = one template per message (Admin → WhatsApp), once Meta approved them all. */
+  WA_TEMPLATES: z.enum(['basic', 'full']).default('basic'),
   /** Names of the approved templates (WHATSAPP-SETUP.md). */
   WA_TPL_REGISTERED: z
     .string()

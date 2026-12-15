@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { mediaSrc } from '@/lib/api';
 import { Avatar, fmtDate, fmtTime, Icon, tournamentPlan } from '@/lib/look';
 import type { PublicTeam, TournamentInfo } from '@/lib/types';
 import { useCompetition } from './competition-views';
@@ -58,7 +59,14 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
   const shown = approved.slice(0, 4);
   // Like the demo (ui.js heroCd): the countdown sits in the header on the Overview page only.
   const startsLater = route === 'overview' && !started && !!t.startsAt && new Date(t.startsAt).getTime() > Date.now();
-  const [label, cls] = t.regOpen ? ['Registration open', 'b-ok'] : ['Registration closed', 'b-warn'];
+  const running = c?.stages.find((s) => s.status === 'published');
+  const [label, cls] = running
+    ? [`${running.name} in progress`, 'b-live']
+    : started && c!.stages.every((s) => s.status === 'done') && c!.stages[c!.stages.length - 1].final
+      ? ['Finished', 'b-ok']
+      : t.regOpen
+        ? ['Registration open', 'b-ok']
+        : ['Registration closed', 'b-warn'];
 
   useEffect(() => {
     document.documentElement.classList.toggle('hero-cd', startsLater);
@@ -70,7 +78,12 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
       <div className="th-art" aria-hidden="true" />
       <div className="th-in">
         <div className="th-logo">
-          <Icon name="cup" />
+          {t.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={mediaSrc(t.logoUrl)} alt="" />
+          ) : (
+            <Icon name="cup" />
+          )}
         </div>
         <div className="th-main">
           <div className="th-title">
@@ -107,7 +120,12 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
           {t.organiser ? (
             <div className="th-org">
               <span>Organized by</span>
-              <span className="org-logo">JC</span>
+              {t.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="org-logo" src={mediaSrc(t.logoUrl)} alt="" />
+              ) : (
+                <span className="org-logo">JC</span>
+              )}
               <b>{t.organiser}</b>
             </div>
           ) : null}

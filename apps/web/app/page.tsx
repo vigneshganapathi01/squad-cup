@@ -2,11 +2,14 @@
 import Link from 'next/link';
 import { PublicPage } from '@/components/public-page';
 import { Ads } from '@/components/ads';
+import { useCompetition } from '@/components/competition-views';
+import { OverviewLive } from '@/components/overview-live';
+import { SponsorSlots } from '@/components/sponsors';
 import { StagePath } from '@/components/stage-path';
 import { fmtDate, fmtTime } from '@/lib/look';
 import type { TournamentInfo } from '@/lib/types';
 
-// Copy from the demo site's ui.js (placeholder text until sponsors and the "about" text come from the admin settings).
+// Copy from the demo site's ui.js (the "about" text and the trailer spot).
 const ABOUT =
   'A community esports organiser running Free Fire tournaments for Indian squads: fair rooms, published points tables and quick payouts. Room IDs and passwords go out on WhatsApp before each match.';
 const AD = {
@@ -17,7 +20,26 @@ const AD = {
   href: 'https://www.youtube.com/watch?v=Jq2aIyjWWlQ',
 };
 
+/** Shown in the ad spot until the admin adds an ad. */
+const TrailerAd = () => (
+  <a className="ov-ad" href={AD.href} target="_blank" rel="noopener noreferrer" aria-label={`${AD.title}: ${AD.cta} (opens YouTube)`}>
+    <span className="ov-ad-tag">Ad</span>
+    <span className="ov-ad-in">
+      <span className="ov-ad-eb">{AD.eyebrow}</span>
+      <span className="ov-ad-t">{AD.title}</span>
+      <span className="ov-ad-s">{AD.sub}</span>
+      <span className="btn small ov-ad-cta">{AD.cta} ↗</span>
+    </span>
+  </a>
+);
+
 function Overview({ t }: { t: TournamentInfo }) {
+  const { c } = useCompetition(t.started ? t.slug : undefined);
+  if (c?.stages.length) return <OverviewLive t={t} c={c} />;
+  return t.started ? <p className="muted">Loading…</p> : <BeforeStart t={t} />;
+}
+
+function BeforeStart({ t }: { t: TournamentInfo }) {
   const org = t.organiser || 'Organiser';
   const facts: Array<[string, string]> = [
     ['Game', `${t.game.name} · Squad (${t.game.teamSize} players)`],
@@ -37,7 +59,6 @@ function Overview({ t }: { t: TournamentInfo }) {
         </Link>
       </div>
       <StagePath t={t} />
-      <Ads slug={t.slug} />
       <div className="grid ov">
         <div>
           <div className="ov-pre">
@@ -93,13 +114,7 @@ function Overview({ t }: { t: TournamentInfo }) {
                   </div>
                 </div>
                 <div className="ov-sub">Sponsors</div>
-                <div className="ov-sponsors">
-                  {[1, 2, 3].map((i) => (
-                    <div key={i} className="ov-slot">
-                      Sponsor slot
-                    </div>
-                  ))}
-                </div>
+                <SponsorSlots list={t.sponsors} />
                 <p className="ov-note">Sponsor this tournament: contact the organiser.</p>
               </section>
             </div>
@@ -117,15 +132,7 @@ function Overview({ t }: { t: TournamentInfo }) {
                 <span>Community</span>
               </div>
             </section>
-            <a className="ov-ad" href={AD.href} target="_blank" rel="noopener noreferrer" aria-label={`${AD.title}: ${AD.cta} (opens YouTube)`}>
-              <span className="ov-ad-tag">Ad</span>
-              <span className="ov-ad-in">
-                <span className="ov-ad-eb">{AD.eyebrow}</span>
-                <span className="ov-ad-t">{AD.title}</span>
-                <span className="ov-ad-s">{AD.sub}</span>
-                <span className="btn small ov-ad-cta">{AD.cta} ↗</span>
-              </span>
-            </a>
+            <Ads slug={t.slug} className="in-ov" fallback={<TrailerAd />} />
           </div>
           <div className="ov-head">
             <h2>Matches</h2>

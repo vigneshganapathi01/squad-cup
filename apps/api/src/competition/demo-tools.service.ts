@@ -128,7 +128,7 @@ export class DemoToolsService {
       await tx.stage.deleteMany({ where: { tournamentId } });
       await tx.team.deleteMany({ where: { tournamentId } });
       await tx.wildcardInvite.deleteMany({ where: { tournamentId } });
-      // Queued messages of the deleted teams (demo data only), so the Messages page starts empty too.
+      // Queued messages of the deleted teams (demo data only), so the WhatsApp page starts empty too.
       await tx.messageOutbox.deleteMany({ where: { channel: 'WHATSAPP', payload: { path: ['tournamentId'], equals: tournamentId } } });
       await tx.messageOutbox.deleteMany({ where: { channel: 'EMAIL', toAddress: { endsWith: '@example.test' } } });
       await tx.tournament.update({ where: { id: tournamentId }, data: { status: 'REGISTRATION', regOpen: true } });

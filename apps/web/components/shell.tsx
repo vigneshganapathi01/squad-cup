@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { mediaSrc } from '@/lib/api';
 import { MARK_PATHS, RAIL_ICON } from '@/lib/icons';
 import { isTeamDevice } from '@/lib/team-flag';
 import { TournamentProvider, useT } from '@/lib/tournament-context';
@@ -35,6 +36,11 @@ function Frame({ children }: { children: ReactNode }) {
   const [teamDevice, setTeamDevice] = useState(false);
   const admin = path.startsWith('/admin');
 
+  // Before the first stage is published the pages show the registration layout (app.css html.pre-start).
+  const started = !!t?.started;
+  useEffect(() => {
+    document.documentElement.classList.toggle('pre-start', !started);
+  }, [started]);
   useEffect(() => setTeamDevice(isTeamDevice()), [path]);
   useEffect(() => {
     document.body.classList.toggle('is-admin', admin);
@@ -47,13 +53,18 @@ function Frame({ children }: { children: ReactNode }) {
       <div className="frame">
         <header className="top">
           <Link className="brand" href="/">
-            <span className="logo">
-              <svg className="sc-mark" viewBox="0 0 64 64" aria-hidden="true">
-                {MARK_PATHS.map((d) => (
-                  <path key={d} d={d} />
-                ))}
-              </svg>
-            </span>{' '}
+            {t?.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={mediaSrc(t.logoUrl)} alt="" style={{ objectFit: 'contain' }} />
+            ) : (
+              <span className="logo">
+                <svg className="sc-mark" viewBox="0 0 64 64" aria-hidden="true">
+                  {MARK_PATHS.map((d) => (
+                    <path key={d} d={d} />
+                  ))}
+                </svg>
+              </span>
+            )}{' '}
             <span id="brandName">{t?.name ?? 'Justice Cup Season 2'}</span>
           </Link>
           <div className="top-title" id="topTitle">

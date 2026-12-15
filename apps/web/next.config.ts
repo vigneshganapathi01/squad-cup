@@ -12,9 +12,10 @@ const connectApi = api.startsWith('/') ? '' : ` ${api}`;
 const csp = [
   "default-src 'self'",
   `connect-src 'self'${connectApi}`,
-  // Sponsor ads use an https image or video link chosen by the admin.
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' https:",
+  // Older ads may use an https image or video link.
+  // Uploaded files come from the API; the admin sees a preview (blob:) before uploading.
+  `img-src 'self' data: blob: https:${connectApi}`,
+  `media-src 'self' blob: https:${connectApi}`,
   // Inter + Poppins come from Google Fonts, like the demo site.
   "font-src 'self' https://fonts.gstatic.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",

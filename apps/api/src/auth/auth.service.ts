@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { EmailSenderService } from '../notifications/email-sender.service';
 import { OutboxService } from '../notifications/outbox.service';
 import { sha256 } from '../common/crypto';
 import { afterFailedLogin, hashPassword, isLocked, verifyPassword } from './password';
@@ -19,6 +20,7 @@ export class AuthService {
     private readonly tokens: TokensService,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    private readonly emails: EmailSenderService,
   ) {}
 
   async staffLogin(email: string, password: string, ip?: string, ua?: string) {
@@ -69,7 +71,17 @@ export class AuthService {
       const used = await tx.actionToken.updateMany({ where: { id: t.id, usedAt: null }, data: { usedAt: now } });
       if (used.count !== 1) throw new BadRequestException('This link has already been used.');
       if (t.teamId) {
+        const team = await tx.team.findUniqueOrThrow({ where: { id: t.teamId }, select: { name: true, loginEmail: true, passwordHash: true, tournament: { select: { name: true } } } });
         await tx.team.update({ where: { id: t.teamId }, data: { passwordHash: hash, failedLogins: 0, lockedUntil: null } });
+        // Not for the first password: the captain has just registered and set it.
+        if (team.passwordHash)
+          await this.outbox.queueEmail(tx, {
+            key: `password-changed:${t.id}`,
+            to: team.loginEmail,
+            template: 'password-changed',
+            teamId: t.teamId,
+            payload: { tournament: team.tournament.name, team: team.name, at: now.toISOString() },
+          });
         await tx.refreshToken.updateMany({ where: { teamId: t.teamId, revokedAt: null }, data: { revokedAt: now } });
         await this.audit.log(null, { action: 'auth.team_password_set', entity: 'team', entityId: t.teamId }, tx);
         return { kind: 'team' as const };
@@ -104,6 +116,32 @@ export class AuthService {
         template: 'reset-password',
         payload: { teamName: team.name, code: team.code, link: link.url, expiresAt: link.expiresAt.toISOString() },
       });
+    });
+    return answer;
+  }
+
+  /**
+   * Same rules as the captains' reset: one answer for every email, at most one link per 10 minutes.
+   * With email off nothing is queued (the link would be dead by the time it went out) and the page says so.
+   */
+  async staffForgotPassword(email: string, ip?: string) {
+    if (!this.emails.enabled) return { message: 'This site cannot send emails yet, so no reset link was sent. The site owner can make one with the recovery command.' };
+    const answer = { message: 'If that email belongs to a staff member, a reset link is on its way. It works for 2 hours. Check spam too.' };
+    const user = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    if (!user?.isActive) return answer;
+    const recent = await this.prisma.actionToken.findFirst({
+      where: { userId: user.id, kind: 'RESET_PASSWORD', createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
+    });
+    if (recent) return answer;
+    await this.prisma.$transaction(async (tx) => {
+      const link = await createPasswordLink(tx, 'RESET_PASSWORD', { userId: user.id });
+      await this.outbox.queueEmail(tx, {
+        key: `staff-reset:${link.id}`,
+        to: user.email,
+        template: 'staff-reset-password',
+        payload: { name: user.name, link: link.url, expiresAt: link.expiresAt.toISOString() },
+      });
+      await this.audit.log(null, { action: 'auth.staff_reset_requested', entity: 'user', entityId: user.id, ip }, tx);
     });
     return answer;
   }

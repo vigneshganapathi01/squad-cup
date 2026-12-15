@@ -50,6 +50,10 @@ export interface CMatch {
   status: MatchStatus;
   resultStatus: ResultStatus;
   scheduledAt: string | null;
+  /** Set while the match is cancelled. */
+  cancelReason?: string | null;
+  /** Staff only: ids of the result screenshots. */
+  shots?: string[];
   room?: { roomId: string; roomPassword: string; releasedAt: string | null } | null;
   checkins?: string[];
   results: MatchResultRow[];
@@ -125,6 +129,9 @@ export const matchPoints = (place: number | null, kills: number) => (place ? PLA
 
 export const STATUS_LABEL: Record<MatchStatus, string> = { SCHEDULED: 'Scheduled', CHECKIN: 'Check-in', LIVE: 'Live', DONE: 'Played', SKIPPED: 'Not needed' };
 export const RESULT_LABEL: Record<ResultStatus, string> = { NONE: 'No result', SUBMITTED: 'Waiting for approval', APPROVED: 'Published', REJECTED: 'Sent back', SKIPPED: 'Not needed' };
+
+/** "Live", "Cancelled", … */
+export const statusText = (m: { status: MatchStatus; cancelReason?: string | null }) => (m.cancelReason ? 'Cancelled' : STATUS_LABEL[m.status]);
 
 /** "27 Dec, 6:40 PM" in India time. */
 export const when = (iso: string | null) =>

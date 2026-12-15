@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { CGroup, CMatch, Competition, CStage, PLACEMENT_POINTS, RESULT_LABEL, StandingRow, STATUS_LABEL, TeamRef, when } from '@/lib/competition';
+import { CGroup, CMatch, Competition, CStage, PLACEMENT_POINTS, RESULT_LABEL, StandingRow, statusText, TeamRef, when } from '@/lib/competition';
 import { Avatar } from '@/lib/look';
 
 /** Public competition data (stages, groups, matches, standings); refreshed every 30 s while the page is open. */
@@ -102,12 +102,17 @@ export function MatchList({ rows, empty }: { rows: Row[]; empty: string }) {
               {roomName(g)} · {st.kind === 'cs' ? 'Game' : 'Match'} {m.no}
             </b>
             <span className={`badge ${m.status === 'LIVE' ? 'b-live' : m.resultStatus === 'APPROVED' ? 'b-ok' : 'b-warn'}`}>
-              {m.resultStatus === 'APPROVED' ? 'Result' : m.resultStatus === 'SUBMITTED' ? 'Being checked' : STATUS_LABEL[m.status]}
+              {m.resultStatus === 'APPROVED' ? 'Result' : m.resultStatus === 'SUBMITTED' ? 'Being checked' : statusText(m)}
             </span>
           </div>
           <p className="small muted" style={{ margin: '4px 0' }}>
             {st.name} · {st.kind === 'cs' ? 'ClashSquad' : (m.map ?? 'Map TBA')} · {when(m.scheduledAt)}
           </p>
+          {m.cancelReason ? (
+            <p className="small" style={{ margin: 0 }}>
+              Reason: {m.cancelReason}. If it gets a new time, it will be shown here.
+            </p>
+          ) : null}
           {m.resultStatus === 'APPROVED' && st.kind === 'cs' ? (
             <p className="small" style={{ margin: 0 }}>
               🏆 Won by <b>{m.results.find((r) => r.rounds === 4)?.team.name ?? '—'}</b> ({m.results.map((r) => r.rounds ?? 0).join('–')})
@@ -598,7 +603,8 @@ export function Champion({ st }: { st: CStage }) {
   );
 }
 
-export function MatchResultTable({ m }: { m: CMatch }) {
+/** staff: also the UID and whether the read name was checked (admin dashboard). */
+export function MatchResultTable({ m, staff = false }: { m: CMatch; staff?: boolean }) {
   if (m.results.some((r) => r.rounds != null))
     return (
       <div className="tw">
@@ -634,7 +640,9 @@ export function MatchResultTable({ m }: { m: CMatch }) {
             <th>Pos</th>
             <th>Team</th>
             <th>In Game Name</th>
+            {staff ? <th>UID</th> : null}
             <th>Elims</th>
+            {staff ? <th>Check</th> : null}
             <th>Team kills</th>
             <th>Pos pts</th>
             <th>Total</th>
@@ -652,7 +660,9 @@ export function MatchResultTable({ m }: { m: CMatch }) {
                   </>
                 ) : null}
                 <td>{p ? p.name + (p.sub ? ' (sub)' : '') : <span className="muted">—</span>}</td>
+                {staff ? <td className="small">{p?.uid ?? ''}</td> : null}
                 <td>{p ? p.kills : ''}</td>
+                {staff ? <td>{!p ? '' : p.sub ? <span className="badge b-warn">substitute</span> : p.verified === false ? <span className="badge b-warn">not checked</span> : '✅'}</td> : null}
                 {i === 0 ? (
                   <>
                     <td rowSpan={ps.length}>{r.noShow ? 0 : r.kills}</td>

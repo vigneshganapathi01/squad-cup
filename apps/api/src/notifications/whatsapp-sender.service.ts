@@ -1,30 +1,25 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { env } from '../config/env';
+import { waMessage, waParam } from './whatsapp-templates';
 import { waText } from './whatsapp-texts';
 
 const MAX_ATTEMPTS = 3;
-
-/** Meta refuses template values with new lines, tabs, 4+ spaces in a row, or empty values (old site wa_param). */
-export function waParam(v: unknown): string {
-  const s = String(v ?? '')
-    .replace(/[\r\n\t]+/g, ' · ')
-    .replace(/ {4,}/g, '   ')
-    .trim()
-    .slice(0, 900);
-  return s || '-';
-}
 
 /**
  * Which approved Meta template a queued message uses, and its values in order (same as the old site, WHATSAPP-SETUP.md):
  *   team_registered  Hi {{1}}, your team {{2}} is registered for {{3}}. Team ID: {{4}} · Temporary password: {{5}} …
  *   team_approved    Hi {{1}}, your team {{2}} is approved for {{3}} ✅ Team ID: {{4}} · Slot: {{5}} …
  *   team_update      Hello from the Justice Cup organisers. Update for team {{1}}: {{2}} …  (every other message)
+ * With WA_TEMPLATES=full every message uses its own template from whatsapp-templates.ts instead (Admin → WhatsApp lists
+ * them); switch to it only after Meta has approved them all.
  * The new site never makes a temporary password: the team sets its own from the email link, so {{5}} says so.
  */
 export function metaTemplate(template: string, d: Record<string, unknown>): { name: string; params: string[] } | null {
   const e = env();
   const captain = String(d.captain ?? '');
+  const own = e.WA_TEMPLATES === 'full' ? waMessage(template, d, captain) : null;
+  if (own) return own;
   const team = String(d.team ?? d.teamName ?? '');
   if (template === 'team-registered')
     return {
@@ -38,6 +33,8 @@ export function metaTemplate(template: string, d: Record<string, unknown>): { na
       params: [captain, team, String(d.tournament ?? ''), String(d.code ?? ''), d.slotNo ? String(d.slotNo) : 'Wild Card'].map(waParam),
     };
   }
+  // News about the next tournament is marketing: Meta wants its own approved template, so the update template must not carry it.
+  if (template === 'next-tournament') return null;
   const text = waText(template, d, captain);
   if (!text) return null;
   return { name: e.WA_TPL_UPDATE, params: [team, text].map(waParam) };
@@ -46,7 +43,7 @@ export function metaTemplate(template: string, d: Record<string, unknown>): { na
 /**
  * Sends queued WhatsApp messages (message_outbox, channel WHATSAPP) through Meta's WhatsApp Cloud API, like
  * EmailSenderService does for email. Only captains who ticked the WhatsApp box at registration get them
- * automatically; every other message stays in Admin → Messages for the manual wa.me button.
+ * automatically; every other message stays in Admin → WhatsApp for the manual wa.me button.
  * A daily cap (default 240) keeps a new, unverified Meta account under its 250-people-a-day limit.
  * Off when WHATSAPP_TOKEN or WHATSAPP_PHONE_ID is missing.
  */
@@ -98,6 +95,7 @@ export class WhatsappSenderService implements OnModuleInit, OnModuleDestroy {
     try {
       const room = env().WHATSAPP_DAILY_CAP - (await this.sentToday());
       if (room <= 0) return 0;
+      const full = env().WA_TEMPLATES === 'full';
       const rows = await this.prisma.$transaction(async (tx) => {
         // Only captains who opted in: the captain of an active team in the message's tournament, with that mobile.
         const ids = await tx.$queryRaw<Array<{ id: string }>>`
@@ -105,8 +103,13 @@ export class WhatsappSenderService implements OnModuleInit, OnModuleDestroy {
           WHERE o.channel = 'WHATSAPP' AND o.status = 'PENDING' AND o.send_after <= now() AND o.template <> 'wa-manual'
             AND EXISTS (
               SELECT 1 FROM arena.team_members m JOIN arena.teams t ON t.id = m.team_id
-              WHERE m.is_captain AND m.mobile = o.to_address AND m.active_tournament_id IS NOT NULL
-                AND t.tournament_id = o.payload->>'tournamentId' AND t.wa_opt_in)
+              WHERE m.is_captain AND m.active_tournament_id IS NOT NULL AND t.tournament_id = o.payload->>'tournamentId'
+                -- "Your number was changed" also goes to the captain's old number.
+                AND (m.mobile = o.to_address OR (o.template = 'login-changed' AND t.id = o.payload->>'teamId'))
+                -- News needs its own tick and its own Meta template (WA_TEMPLATES=full); until then it waits for the Send button.
+                AND CASE WHEN o.template = 'next-tournament' THEN t.news_opt_in AND ${full}::boolean ELSE t.wa_opt_in END)
+            -- Settings → "Pause automatic WhatsApp messages": they wait in the queue.
+            AND NOT EXISTS (SELECT 1 FROM arena.tournaments x WHERE x.id = o.payload->>'tournamentId' AND x.notify_paused)
           ORDER BY o.created_at LIMIT ${Math.min(limit, room)} FOR UPDATE OF o SKIP LOCKED`;
         if (!ids.length) return [];
         await tx.messageOutbox.updateMany({ where: { id: { in: ids.map((x) => x.id) } }, data: { status: 'SENDING', attempts: { increment: 1 } } });

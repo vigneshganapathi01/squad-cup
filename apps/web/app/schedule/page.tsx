@@ -17,7 +17,7 @@ function Body({ t }: { t: TournamentInfo }) {
   const all = st.groups
     .flatMap((g) => g.matches.map((m) => ({ st, g, m })))
     .sort((a, b) => (a.m.scheduledAt ?? '').localeCompare(b.m.scheduledAt ?? '') || Number(a.g.label) - Number(b.g.label));
-  const fin = all.filter((x) => x.m.resultStatus === 'APPROVED' || x.m.resultStatus === 'SKIPPED');
+  const fin = all.filter((x) => x.m.resultStatus === 'APPROVED' || (x.m.resultStatus === 'SKIPPED' && (!x.m.cancelReason || st.status === 'done')));
   const up = all.filter((x) => !fin.includes(x));
   const list = show === 'finished' ? fin.slice().reverse() : show === 'all' ? all : up;
   const si = c.stages.indexOf(st);

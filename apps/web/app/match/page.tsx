@@ -29,7 +29,7 @@ function Body({ t }: { t: TournamentInfo }) {
         {st.kind === 'cs' ? 'ClashSquad' : (m.map ?? 'Map TBA')} · {when(m.scheduledAt)}
       </p>
       {m.resultStatus !== 'APPROVED' ? (
-        <p className="muted">The result is not published yet.</p>
+        <p className="muted">{m.cancelReason ? `This match is cancelled. Reason: ${m.cancelReason}.` : 'The result is not published yet.'}</p>
       ) : (
         <>
           <div className="grid g4" style={{ marginBottom: 12 }}>

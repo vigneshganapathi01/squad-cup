@@ -34,7 +34,7 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
     try {
-      const r = await api<{ message: string }>('/auth/team/forgot-password', { method: 'POST', json: { email } });
+      const r = await api<{ message: string }>(`/auth/${kind}/forgot-password`, { method: 'POST', json: { email } });
       setResetMsg(r.message);
     } catch (err) {
       setResetMsg(err instanceof ApiError ? err.message : 'Something went wrong.');
@@ -57,11 +57,20 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
             </button>
           </div>
         </form>
-        <details style={{ marginTop: 14 }}>
+        <details style={{ marginTop: 14 }} open={!!resetMsg || undefined}>
           <summary className="small">Forgot password?</summary>
-          <p className="small muted" style={{ marginTop: 8 }}>
-            Ask the tournament owner to send you a new set-password link.
-          </p>
+          <form onSubmit={forgot} style={{ marginTop: 8 }}>
+            <label>Staff email</label>
+            <input name="email" type="email" required />
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn ghost small">Email me a reset link</button>
+            </div>
+          </form>
+          {resetMsg ? (
+            <p className="small" role="status" style={{ marginTop: 8 }}>
+              {resetMsg}
+            </p>
+          ) : null}
         </details>
       </div>
     );

@@ -29,6 +29,9 @@ const patchSchema = z
     startsAt: z.coerce.date().nullable(),
     prizePool: z.string().trim().max(80).nullable(),
     rules: z.string().max(20000).nullable(),
+    rulesMatch: z.string().max(4000).nullable(),
+    rulesFair: z.string().max(4000).nullable(),
+    notifyPaused: z.boolean(),
   })
   .partial()
   .strict();

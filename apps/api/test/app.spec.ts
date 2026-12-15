@@ -22,6 +22,10 @@ const tournament = {
   capacity: 24,
   wildcardSlots: 0,
   regOpen: true,
+  logoId: null,
+  rulesMatch: 'Be on time\n\n Play fair ',
+  rulesFair: null,
+  sponsors: [{ id: 's1', name: 'Acme', logoId: 'l1', linkUrl: null }],
   game: { id: 'free-fire', name: 'Free Fire', teamSize: 4, maxSubs: 1, uidLabel: 'Free Fire UID' },
 };
 
@@ -30,6 +34,7 @@ const fakePrisma = {
   $queryRaw: async () => [{ 1: 1 }],
   $disconnect: async () => undefined,
   tournament: { findUnique: async ({ where }: { where: { slug?: string } }) => (where.slug === 'cup' ? tournament : null) },
+  stage: { count: async () => 0 },
   team: {
     count: async () => 0,
     findUnique: async () => ({ status: 'APPROVED', tournamentId: 'cup' }),
@@ -82,6 +87,26 @@ describe('API wiring', () => {
     assert.equal(r.status, 200);
     const body = await r.json();
     assert.equal(body.slotsFilled, 0);
+    assert.equal(body.started, false);
+    assert.deepEqual(body.rulesMatch, ['Be on time', 'Play fair']);
+    assert.deepEqual(body.rulesFair, []);
+    assert.deepEqual(body.sponsors, [{ id: 's1', name: 'Acme', logoUrl: '/media/l1', linkUrl: null }]);
+  });
+
+  it('ads, sponsors, uploads and dashboard numbers need a login; a bad file address is refused', async () => {
+    for (const [path, method] of [
+      ['/admin/tournaments/cup/media', 'POST'],
+      ['/admin/tournaments/cup/logo', 'PUT'],
+      ['/admin/tournaments/cup/sponsors', 'GET'],
+      ['/admin/tournaments/cup/ads', 'POST'],
+      ['/admin/sponsors/x', 'DELETE'],
+      ['/admin/tournaments/cup/overview', 'GET'],
+      ['/admin/tournaments/cup/whatsapp-templates', 'GET'],
+      ['/admin/complaints/x/screenshot', 'GET'],
+      ['/team/me/complaints/x/screenshot', 'POST'],
+    ])
+      assert.equal((await call(path, { method })).status, 401, path);
+    assert.equal((await call('/media/not-an-id')).status, 400);
   });
 
   it('unknown tournaments are 404', async () => {

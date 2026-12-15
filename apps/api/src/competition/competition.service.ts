@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as E from '@justice/engine';
+import { checkCapacity, checkPlaces } from '../tournaments/tournaments.service';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
@@ -171,31 +172,44 @@ export class CompetitionService {
     return E.checkPath(t.capacity, t.wildcardSlots, c.path, c.wcStage ?? 0, lockedUpTo, c.names ?? []) as string[];
   }
 
-  async setFormat(p: Principal, tournamentId: string, input: FormatConfig & { preset?: Preset }) {
+  /** Bracket settings. capacity / wildcardSlots can be saved with them, so the team counts and the places always agree. */
+  async setFormat(p: Principal, tournamentId: string, input: FormatConfig & { preset?: Preset; capacity?: number; wildcardSlots?: number }) {
     this.need(p, 'tournament.manage', tournamentId);
-    const t = await this.tournament(tournamentId);
-    const stagesMade = await this.prisma.stage.findMany({ where: { tournamentId }, orderBy: { order: 'asc' }, select: { status: true, config: true } });
+    const saved = await this.prisma.tournament.findUnique({ where: { id: tournamentId }, include: { game: { select: { matchType: true } } } });
+    if (!saved) throw new NotFoundException('Tournament not found');
+    const { capacity, wildcardSlots, ...format } = input;
+    const t = { ...saved, capacity: capacity ?? saved.capacity, wildcardSlots: wildcardSlots ?? saved.wildcardSlots };
+    const stagesMade = await this.prisma.stage.findMany({ where: { tournamentId }, orderBy: { order: 'asc' }, select: { id: true, status: true, isFinal: true, config: true } });
     const made = stagesMade.length;
     const old = this.config(t);
-    const { preset, ...c } = input;
+    const { preset, ...c } = format;
+    if (made && t.capacity !== saved.capacity) throw new BadRequestException('Stage 1 already exists, so the number of slots cannot change');
     if (preset) {
       // A preset fills the bracket from the slots and Wild Card places (old site FORMATS).
       if (made) throw new BadRequestException('Stages already exist; remove them before choosing a preset');
       const f = PRESETS[preset];
+      checkCapacity(t.game.matchType, t.capacity);
       const b = E.suggestPath(t.capacity, t.wildcardSlots, f.stage1Top, f.laterTop) as { path: number[]; wcStage: number };
       Object.assign(c, { template: null, path: b.path, wcStage: b.wcStage, matches: [...b.path.map(() => f.matches), f.finalMatches], finalMode: f.finalMode });
     }
     if (c.template !== undefined && (c.template ?? null) !== (old.template ?? null) && made)
       throw new BadRequestException('Stages already exist; remove them before changing the template');
     const nextTpl = c.template !== undefined ? c.template : old.template;
-    if (nextTpl) return this.setTemplate(p, t, { ...old, ...c, template: nextTpl }, stagesMade);
+    if (nextTpl) return this.setTemplate(p, saved, { ...old, ...c, template: nextTpl }, stagesMade);
     // Stages that already exist keep their team counts.
     if (made && c.path) {
       const oldPath = this.bracket(t).path;
       for (let i = 0; i < made - 1 && i < c.path.length; i++)
         if (Number(c.path[i]) !== Number(oldPath[i])) throw new BadRequestException(`Stage ${i + 2} already exists, so its team count cannot change`);
+      const last = stagesMade[made - 1];
+      if (last.status === 'DONE' && !last.isFinal && Number(c.path[made - 1]) !== Number(oldPath[made - 1]))
+        throw new BadRequestException(`Stage ${made} has finished, so the team count after it cannot change`);
+      if (last.isFinal ? c.path.length !== made - 1 : c.path.length < made)
+        throw new BadRequestException(`${made} stages already exist, so the number of stages cannot change to ${c.path.length + 1}`);
     }
-    const problems = this.checkFormat(t, c, made);
+    const places = t.capacity !== saved.capacity || t.wildcardSlots !== saved.wildcardSlots;
+    // New places with the old team counts would not add up, so both are checked together.
+    const problems = this.checkFormat(t, places && !c.path && old.path ? { ...old, ...c } : c, made);
     if (problems.length) throw new BadRequestException(problems.join('. '));
     if (c.finalMode === 'rush') {
       const last = (c.path ?? this.bracket(t).path).slice(-1)[0] ?? E.FINAL_TEAMS;
@@ -203,17 +217,30 @@ export class CompetitionService {
     }
     const next = { ...old, ...c, template: null };
     await this.prisma.$transaction(async (tx) => {
-      await tx.tournament.update({ where: { id: tournamentId }, data: { formatConfig: next as object } });
+      await tx.$queryRaw`SELECT id FROM arena.tournaments WHERE id = ${tournamentId} FOR UPDATE`;
+      await checkPlaces(tx, saved, { capacity, wildcardSlots });
+      await tx.tournament.update({ where: { id: tournamentId }, data: { formatConfig: next as object, capacity: t.capacity, wildcardSlots: t.wildcardSlots } });
+      await this.syncQualifiers(tx, stagesMade, this.plan({ ...t, formatConfig: next }));
       await this.audit.log(p, { action: 'format.updated', entity: 'tournament', entityId: tournamentId, summary: 'Bracket settings', before: old, after: next }, tx);
     });
     return this.adminView(p, tournamentId);
+  }
+
+  /** How many teams go through is kept on each stage, so a new count for the next stage must reach the stage that is running. */
+  private async syncQualifiers(tx: Tx, stages: Array<{ id: string; status: string; isFinal: boolean; config: unknown }>, plan: PlanRow[]) {
+    for (const [i, s] of stages.entries()) {
+      const cfg = cfgOf(s);
+      const row = cfg.tpl ? plan.find((r) => r.key === cfg.tpl) : plan[i];
+      if (s.status === 'DONE' || s.isFinal || cfg.kind === 'cs' || !row || row.final || row.advancing == null || row.advancing === cfg.toNext) continue;
+      await tx.stage.update({ where: { id: s.id }, data: { qualifyTop: row.topN ?? null, config: { ...cfg, toNext: row.advancing, extra: row.extra ?? 0 } as object } });
+    }
   }
 
   /**
    * Template settings: the admin edits only Total and Qualified per stage (old site tplEditor). While no stage exists,
    * the tournament's slots and Wild Card places follow the template (entry stage total, Wild Cards it needs).
    */
-  private async setTemplate(p: Principal, t: { id: string; capacity: number; wildcardSlots: number; formatConfig: unknown }, next: FormatConfig, stages: Array<{ status: string; config: unknown }>) {
+  private async setTemplate(p: Principal, t: { id: string; capacity: number; wildcardSlots: number; formatConfig: unknown }, next: FormatConfig, stages: Array<{ id: string; status: string; isFinal: boolean; config: unknown }>) {
     const tpl = (E.TEMPLATES as Record<string, unknown>)[next.template ?? ''];
     if (!tpl) throw new BadRequestException('Unknown template');
     // Only the numbers the template allows: { key: { total, qualified } }.
@@ -239,6 +266,7 @@ export class CompetitionService {
         data.wildcardSlots = wc;
       }
       await tx.tournament.update({ where: { id: t.id }, data });
+      await this.syncQualifiers(tx, stages, rows);
       await this.audit.log(p, { action: 'format.updated', entity: 'tournament', entityId: t.id, summary: `Template ${next.template}`, before: this.config(t), after: next }, tx);
     });
     return this.adminView(p, t.id);
@@ -286,7 +314,11 @@ export class CompetitionService {
     ];
     const teams = await this.prisma.team.findMany({ where: { id: { in: teamIds } }, select: { id: true, code: true, name: true, logoKey: true, entry: true } });
     const byId = new Map(teams.map((x) => [x.id, x]));
-    return { t, stages, byId };
+    const shots = new Map<string, string[]>();
+    if (staff)
+      for (const x of await this.prisma.media.findMany({ where: { tournamentId, matchId: { not: null } }, orderBy: { createdAt: 'asc' }, select: { id: true, matchId: true } }))
+        shots.set(x.matchId!, [...(shots.get(x.matchId!) ?? []), x.id]);
+    return { t, stages, byId, shots };
   }
 
   private approvedResults(matches: Array<{ resultStatus: string; results: Array<{ teamId: string; place: number | null; kills: number; noShow: boolean; rounds: number | null; players: unknown[] }> }>): EngineResult[] {
@@ -349,7 +381,7 @@ export class CompetitionService {
   }
 
   private shape(data: Awaited<ReturnType<CompetitionService['load']>>, staff: boolean) {
-    const { t, stages, byId } = data;
+    const { t, stages, byId, shots } = data;
     const c = this.config(t);
     const plan = this.plan(t);
     const rr = this.rushRule(t);
@@ -381,8 +413,10 @@ export class CompetitionService {
             status: m.status,
             resultStatus: m.resultStatus,
             scheduledAt: m.scheduledAt,
+            cancelReason: m.cancelReason,
             ...(staff
               ? {
+                  shots: shots.get(m.id) ?? [],
                   room: m.room ? { roomId: m.room.roomId, roomPassword: m.room.roomPassword, releasedAt: m.room.releasedAt } : null,
                   checkins: m.checkins.map((x) => x.teamId),
                 }
@@ -455,6 +489,11 @@ export class CompetitionService {
     const approved = await this.prisma.team.count({ where: { tournamentId, status: 'APPROVED', entry: 'SLOT' } });
     const wcFree = await this.freeWildCards(this.prisma as unknown as Tx, tournamentId);
     return { ...v, approvedSlotTeams: approved, wildCardsWaiting: wcFree.length };
+  }
+
+  /** The whole tournament as the public sees it, for the message previews (Admin → WhatsApp). The caller checks permissions. */
+  async preview(tournamentId: string) {
+    return this.shape(await this.load(tournamentId, false), false);
   }
 
   async publicView(slug: string) {
@@ -833,8 +872,11 @@ export class CompetitionService {
     if (st.status !== 'LIVE') throw new BadRequestException(st.status === 'DONE' ? 'Already done' : 'Publish the stage first');
     const open = await this.prisma.match.count({ where: { stageId, resultStatus: { notIn: ['APPROVED', 'SKIPPED'] } } });
     if (open) throw new BadRequestException(`${open} match(es) still need approved results`);
-    const { s, qualified, qualifiedBy, lists } = await this.computeQualifiers(stageId);
+    const { s, qualified, qualifiedBy, units, lists } = await this.computeQualifiers(stageId);
     const t = s.tournament;
+    // Cancelled matches do not block the stage, but a group where nothing was played has no real ranking.
+    const empty = units.filter((_, i) => lists[i].length && lists[i].every((r) => !r.played && !r.noShows));
+    if (empty.length) throw new BadRequestException(`${empty.map((g) => groupName(g.label, s.name, cfgOf(s).kind)).join(', ')}: no match was played. Give a cancelled match a new time first.`);
     const cs = cfgOf(s).kind === 'cs';
     // The final ranks every finalist together when it has several groups (old site finalRows).
     const finalRows = s.isFinal && lists.length > 1 ? (E.standings(lists.flat().map((r) => r.teamId), this.approvedResults(s.matches.map((m) => ({ ...m, results: m.results.map((r) => ({ ...r, players: [] })) })))) as Row[]) : null;
@@ -845,7 +887,7 @@ export class CompetitionService {
         if (s.isFinal) await tx.tournament.update({ where: { id: t.id }, data: { status: 'FINISHED' } });
         const teams = await tx.team.findMany({ where: { id: { in: lists.flat().map((r) => r.teamId) } }, select: { id: true, name: true, loginEmail: true } });
         const byId = new Map(teams.map((x) => [x.id, x]));
-        for (const rows of finalRows ? [finalRows] : lists)
+        for (const [gi, rows] of (finalRows ? [finalRows] : lists).entries())
           for (const r of rows) {
             const team = byId.get(r.teamId);
             if (!team) continue;
@@ -855,7 +897,7 @@ export class CompetitionService {
               to: team.loginEmail,
               template: 'stage-result',
               teamId: team.id,
-              payload: { team: team.name, tournament: t.name, stage: s.name, rank: r.rank, points: r.points, score: cs ? `${r.wins ?? 0} game win(s)` : `${r.points} points`, outcome: s.isFinal ? (r.rank === 1 ? 'Champions' : 'Tournament complete') : through ? 'Qualified for the next stage' : 'Eliminated' },
+              payload: { team: team.name, tournament: t.name, stage: s.name, group: s.isFinal ? s.name : groupName(units[gi].label, s.name, cfgOf(s).kind), rank: r.rank, points: r.points, score: cs ? `${r.wins ?? 0} game win(s)` : `${r.points} points`, outcome: s.isFinal ? (r.rank === 1 ? 'Champions' : 'Tournament complete') : through ? 'Qualified for the next stage' : 'Eliminated' },
             });
           }
         await this.audit.log(p, { action: s.isFinal ? 'tournament.finished' : 'stage.qualified', entity: 'stage', entityId: stageId, summary: s.isFinal ? 'Tournament finished' : `${s.name}: ${qualified.length} teams through` }, tx);
@@ -929,7 +971,7 @@ export class CompetitionService {
             const cap = caps.get(id);
             if (!cap) continue;
             await this.outbox.queueWhatsapp(tx, {
-              key: `match-reminder:${m.id}:${id}`,
+              key: `match-reminder:${m.id}:${m.scheduledAt?.getTime() ?? 0}:${id}`,
               to: cap.mobile,
               template: 'match-reminder',
               payload: { tournamentId: s.tournamentId, team: cap.team, captain: cap.captain, match: this.matchLabel(m), time, map: cfgOf(m.stage).kind === 'cs' ? null : m.map },
@@ -957,7 +999,7 @@ export class CompetitionService {
       async (tx) => {
         const teams = await tx.team.findMany({ where: { tournamentId, status: 'APPROVED' }, select: { id: true, name: true, loginEmail: true } });
         for (const team of teams) {
-          await this.outbox.queueEmail(tx, { key: `tournament-reminder:${tournamentId}:${team.id}`, to: team.loginEmail, template: 'tournament-reminder', teamId: team.id, payload: { tournament: t.name, team: team.name, when: whenText } });
+          await this.outbox.queueEmail(tx, { key: `tournament-reminder:${tournamentId}:${team.id}`, to: team.loginEmail, template: 'tournament-reminder', teamId: team.id, payload: { tournament: t.name, team: team.name, when: whenText, at: at.toISOString() } });
           n++;
         }
         await this.audit.log(p, { action: 'tournament.reminder', entity: 'tournament', entityId: tournamentId, summary: `${n} reminders queued` }, tx);
@@ -988,9 +1030,11 @@ export class CompetitionService {
     if (tie.decided) await tx.match.updateMany({ where: { groupId, resultStatus: { in: ['NONE', 'REJECTED'] } }, data: { status: 'SKIPPED', resultStatus: 'SKIPPED' } });
   }
 
-  async updateMatch(p: Principal, matchId: string, patch: { status?: 'SCHEDULED' | 'CHECKIN' | 'LIVE'; scheduledAt?: Date; map?: string }) {
+  async updateMatch(p: Principal, matchId: string, patch: { status?: 'SCHEDULED' | 'CHECKIN' | 'LIVE' | 'DONE'; scheduledAt?: Date; map?: string }) {
     const m = await this.matchFor(p, matchId, 'match.room.manage');
     if (m.resultStatus === 'APPROVED' && patch.status) throw new BadRequestException('This match already has approved results');
+    if (m.status === 'SKIPPED') throw new BadRequestException(m.cancelReason ? 'This match is cancelled. Give it a new time first.' : 'This game is not needed');
+    if (patch.status === 'DONE' && m.status !== 'LIVE') throw new BadRequestException('Mark the match LIVE first');
     await this.prisma.$transaction(async (tx) => {
       await tx.match.update({ where: { id: matchId }, data: patch });
       await this.audit.log(p, { action: 'match.updated', entity: 'match', entityId: matchId, summary: `${m.stage.name} · ${m.group?.label ?? ''} · Match ${m.gameNo}`, after: patch }, tx);
@@ -998,9 +1042,68 @@ export class CompetitionService {
     return this.adminView(p, m.stage.tournamentId);
   }
 
+  /** Checks shared by "Move match" and "Cancel match": the stage is running and no result was entered yet. */
+  private async unplayed(p: Principal, matchId: string, perm: string) {
+    const m = await this.matchFor(p, matchId, perm);
+    if (m.stage.status !== 'LIVE') throw new BadRequestException('The stage is not running');
+    if (m.resultStatus !== 'NONE' && !m.cancelReason) throw new BadRequestException(m.resultStatus === 'SKIPPED' ? 'This game is not needed' : 'This match already has results');
+    return m;
+  }
+
+  /** Tells every team of the match (email and WhatsApp), and drops older unsent messages about it. */
+  private async tellMatch(tx: Tx, m: Awaited<ReturnType<CompetitionService['matchFor']>>, template: 'match-moved' | 'match-cancelled', stamp: number, extra: Record<string, unknown>) {
+    await this.outbox.dropMatchMessages(tx, m.id);
+    const ids = await this.playTeamIds(m, tx);
+    const caps = await this.outbox.captains(tx, ids);
+    const t = await tx.tournament.findUniqueOrThrow({ where: { id: m.stage.tournamentId }, select: { name: true } });
+    for (const id of ids) {
+      const cap = caps.get(id);
+      if (!cap) continue;
+      await this.outbox.queueEmail(tx, { key: `${template}:${m.id}:${stamp}:${id}`, to: cap.email, template, teamId: id, payload: { tournament: t.name, team: cap.team, match: this.matchLabel(m), ...extra } });
+    }
+    return ids.length;
+  }
+
+  /** A new time for a match that has not been played (also brings a cancelled match back). Check-in and room start again. */
+  async moveMatch(p: Principal, matchId: string, at: Date, reason: string) {
+    const m = await this.unplayed(p, matchId, 'match.room.manage');
+    if (at.getTime() <= Date.now()) throw new BadRequestException('Choose a time in the future');
+    if (!m.cancelReason && m.scheduledAt?.getTime() === at.getTime()) throw new BadRequestException('The match already has that time');
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.match.update({ where: { id: matchId }, data: { scheduledAt: at, status: 'SCHEDULED', resultStatus: 'NONE', cancelReason: null } });
+        await tx.matchCheckin.deleteMany({ where: { matchId } });
+        await tx.matchRoom.deleteMany({ where: { matchId } });
+        const n = await this.tellMatch(tx, m, 'match-moved', Date.now(), { at: at.toISOString(), reason });
+        await this.audit.log(p, { action: 'match.moved', entity: 'match', entityId: matchId, summary: `${this.matchLabel(m)}: ${reason} (${n} teams told)`, before: { at: m.scheduledAt }, after: { at } }, tx);
+      },
+      { timeout: 30_000 },
+    );
+    return this.adminView(p, m.stage.tournamentId);
+  }
+
+  /** Cancelled matches do not count and do not block the stage. "Move match" gives them a new time. */
+  async cancelMatch(p: Principal, matchId: string, reason: string) {
+    const m = await this.unplayed(p, matchId, 'result.approve');
+    if (m.cancelReason) throw new BadRequestException('This match is already cancelled');
+    if (cfgOf(m.stage).kind === 'cs') throw new BadRequestException('A ClashSquad game decides who goes through, so it can be moved but not cancelled');
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.match.update({ where: { id: matchId }, data: { status: 'SKIPPED', resultStatus: 'SKIPPED', cancelReason: reason } });
+        await tx.matchCheckin.deleteMany({ where: { matchId } });
+        await tx.matchRoom.deleteMany({ where: { matchId } });
+        const n = await this.tellMatch(tx, m, 'match-cancelled', Date.now(), { reason });
+        await this.audit.log(p, { action: 'match.cancelled', entity: 'match', entityId: matchId, summary: `${this.matchLabel(m)}: ${reason} (${n} teams told)` }, tx);
+      },
+      { timeout: 30_000 },
+    );
+    return this.adminView(p, m.stage.tournamentId);
+  }
+
   /** Room ID and password (old site room panel). Teams see them on My Team from 15 minutes before the start, or once released. */
   async setRoom(p: Principal, matchId: string, roomId: string, roomPassword: string, release: boolean) {
     const m = await this.matchFor(p, matchId, 'match.room.manage');
+    if (m.status === 'SKIPPED') throw new BadRequestException(m.cancelReason ? 'This match is cancelled. Give it a new time first.' : 'This game is not needed');
     await this.prisma.$transaction(async (tx) => {
       await tx.matchRoom.upsert({
         where: { matchId },
@@ -1034,11 +1137,18 @@ export class CompetitionService {
    * Save results (manual entry or OCR publish). Battle royale: places 1..n unique, kills >= 0, every group team once
    * (missing teams become no-shows). approve=true makes them count in the standings at once (needs result.approve).
    */
-  async saveResults(p: Principal, matchId: string, rows: ResultRow[], approve: boolean, source: 'manual' | 'ocr') {
+  async saveResults(p: Principal, matchId: string, rows: ResultRow[], approve: boolean, source: 'manual' | 'ocr', noShots = false) {
     const m = await this.matchFor(p, matchId, 'result.submit');
     if (approve) this.need(p, 'result.approve', m.stage.tournamentId);
     if (m.stage.status !== 'LIVE') throw new BadRequestException('The stage is not running');
+    if (m.cancelReason) throw new BadRequestException('This match is cancelled. Give it a new time first.');
     if (m.resultStatus === 'SKIPPED') throw new BadRequestException('This game is not needed: the pair is already decided');
+    // Hand-typed results need proof (demo rule). Only someone who may approve results can say there is none.
+    if (source === 'manual' && m.resultStatus !== 'APPROVED' && !(await this.prisma.media.count({ where: { matchId } }))) {
+      if (!noShots) throw new BadRequestException('Upload at least one screenshot of the result.');
+      this.need(p, 'result.approve', m.stage.tournamentId);
+      await this.audit.log(p, { action: 'result.no_screenshot', entity: 'match', entityId: matchId, summary: `${this.matchLabel(m)}: results entered without a screenshot` });
+    }
     const groupIds = new Set(await this.playTeamIds(m));
     if (cfgOf(m.stage).kind === 'cs') return this.saveCsResult(p, m, [...groupIds], rows, approve);
     const errors: string[] = [];
@@ -1193,6 +1303,7 @@ export class CompetitionService {
             lobby: rooms.length > 1 ? m.group?.label ?? null : null,
             map: m.status === 'LIVE' || m.status === 'DONE' || show ? m.map : null,
             status: m.status,
+            cancelReason: m.cancelReason,
             scheduledAt: m.scheduledAt,
             checkedIn: m.checkins.length > 0,
             canCheckIn: m.status !== 'DONE' && m.status !== 'SKIPPED' && m.status !== 'LIVE' && !!m.scheduledAt && m.scheduledAt.getTime() - now <= 60 * 60_000,

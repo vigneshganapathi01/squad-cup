@@ -3,10 +3,10 @@ const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const ist = (iso: unknown) =>
   iso ? new Date(String(iso)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' IST' : '';
-const wrap = (title: string, body: string) => `<!doctype html><html><body style="margin:0;background:#0f1220;font-family:Arial,Helvetica,sans-serif;color:#e8ecf5">
+const wrap = (title: string, body: string, why = 'You get this email because your team registered.') => `<!doctype html><html><body style="margin:0;background:#0f1220;font-family:Arial,Helvetica,sans-serif;color:#e8ecf5">
 <div style="max-width:560px;margin:0 auto;padding:24px"><div style="background:#1a1f33;border:1px solid #2c3352;border-radius:8px;padding:24px">
 <h1 style="margin:0 0 12px;font-size:20px;color:#fff">${title}</h1>${body}</div>
-<p style="font-size:12px;color:#8a93ad;margin-top:12px">Community Free Fire tournament. Not affiliated with Garena. You get this email because your team registered.</p></div></body></html>`;
+<p style="font-size:12px;color:#8a93ad;margin-top:12px">Community Free Fire tournament. Not affiliated with Garena. ${why}</p></div></body></html>`;
 const btn = (href: unknown, text: string) =>
   `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#33c3f0;color:#04131c;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:6px;display:inline-block">${text}</a></p>`;
 /** Older payloads hold only the label ('3'); newer ones the name ('Group 3', 'Tier 1', 'Pair 2'). */
@@ -33,6 +33,17 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
       return {
         subject: `Reset the password of ${d.teamName}`,
         html: wrap('Reset your team password', p(`Someone asked to reset the password of <b>${esc(d.teamName)}</b> (${esc(d.code)}).`) + btn(d.link, 'Choose a new password') + p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}. If you did not ask, ignore this email.</span>`)),
+      };
+    case 'staff-reset-password':
+      return {
+        subject: 'Reset your staff password',
+        html: wrap(
+          'Reset your staff password',
+          p('Someone asked to reset the password of your staff login on Justice Arena.') +
+            btn(d.link, 'Choose a new password') +
+            p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}. If you did not ask, ignore this email.</span>`),
+          'You get this email because you have a staff login.',
+        ),
       };
     case 'set-password':
       if (!d.teamName) return { subject: 'Set your password', html: wrap('Set your password', btn(d.link, 'Set password')) };
@@ -74,6 +85,22 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
       return {
         subject: `${d.tournament} starts ${d.when}`,
         html: wrap('The tournament starts soon', p(`<b>${esc(d.tournament)}</b> starts on <b>${esc(d.when)}</b>.`) + p(`Please check in on My Team before your first match and keep your players ready, <b>${esc(d.team)}</b>.`)),
+      };
+    case 'match-moved':
+      return {
+        subject: `${d.tournament}: your match has a new time`,
+        html: wrap('Your match has moved', p(`<b>${esc(d.match)}</b> (${esc(d.team)}) now starts on <b>${esc(ist(d.at))}</b>.`) + p(`Reason: ${esc(d.reason)}`) + p('Please check in again on My Team before the new time. The room details will be new too.')),
+      };
+    case 'match-cancelled':
+      return {
+        subject: `${d.tournament}: your match is cancelled`,
+        html: wrap('Your match is cancelled', p(`<b>${esc(d.match)}</b> (${esc(d.team)}) is cancelled.`) + p(`Reason: ${esc(d.reason)}`) + p('If it gets a new time, you will see it on My Team and in the schedule.')),
+      };
+    case 'password-changed':
+    case 'login-changed':
+      return {
+        subject: `${d.tournament}: the ${d.what ?? 'password'} of ${d.team} was changed`,
+        html: wrap('Your team account was changed', p(`The <b>${esc(d.what ?? 'password')}</b> of <b>${esc(d.team)}</b> was changed on ${esc(ist(d.at))}.`) + p('If you did not make this change, please contact the organisers at once.')),
       };
     case 'complaint-update':
       return {

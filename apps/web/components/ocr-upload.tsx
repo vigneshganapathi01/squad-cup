@@ -2,6 +2,7 @@
 import * as E from '@justice/engine';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { uploadShot } from '@/lib/upload';
 import type { Competition, CGroup, CMatch, CStage } from '@/lib/competition';
 import type { AdminTeam } from '@/lib/types';
 
@@ -163,9 +164,17 @@ export function OcrUpload({ tournamentId }: { tournamentId: string }) {
         return { teamId, place: r.rank, players };
       });
     if (problems.length) return setPubMsg({ ok: false, text: [...new Set(problems)].slice(0, 6).join(' · ') });
+    // Keep the screenshots with the match as proof. The results are published even if that fails.
+    let kept = '';
+    if (!target.m.shots?.length)
+      for (const f of shots)
+        if (f)
+          await uploadShot(target.m.id, f).catch(() => {
+            kept = ' The screenshots could not be saved with the match.';
+          });
     try {
       await api(`/admin/matches/${target.m.id}/results`, { method: 'PUT', json: { results, approve: true, source: 'ocr' } });
-      setPubMsg({ ok: true, text: `Published to ${target.st.name} · ${target.g.name} · Match ${target.m.no}. Teams not in the screenshots are no-shows.` });
+      setPubMsg({ ok: true, text: `Published to ${target.st.name} · ${target.g.name} · Match ${target.m.no}. Teams not in the screenshots are no-shows.${kept}` });
       setComp(await api<Competition>(`/admin/tournaments/${tournamentId}/competition`));
       setMatchId('');
     } catch (e) {

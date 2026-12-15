@@ -50,7 +50,7 @@ body::after,html::after,html::before{content:none!important;display:none!importa
   border-radius:0!important;background:rgba(15,18,21,.8)!important;-webkit-backdrop-filter:var(--blur)!important;backdrop-filter:var(--blur)!important;
   border-bottom:1px solid var(--line)!important;box-shadow:0 1px 0 rgba(34,195,238,.08)}
 .frame>.top .brand{width:auto!important;height:var(--nav-h)!important;border-right:0!important;padding:0!important;gap:10px;font:700 15px/1 var(--display)!important;
-  text-transform:uppercase;letter-spacing:.04em;font-style:italic;color:var(--ink)!important;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  text-transform:uppercase;letter-spacing:.04em;font-style:italic;color:var(--ink)!important;max-width:262px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .frame>.top .brand .logo,.frame>.top .brand img{width:34px;height:34px;flex:none}
 .top-title{display:none!important}
 .top .staff{margin-left:auto;border:1px solid var(--glass-edge)!important;background:rgba(255,255,255,.04)!important;color:var(--ink)!important;
@@ -503,3 +503,9 @@ html body .card.lb .res-table tbody.res-grp:not(:first-of-type) tr:first-child t
 }
 @media (max-width:760px){html body .admin .side .side-foot{display:none!important}}
 .an-bar span{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:100%!important;line-height:1.15!important;min-height:2.3em}
+
+/* Result screenshots of a match (Room panel, Results, Dashboard) */
+.m-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.m-shots .cmp-shot .btn{margin-top:6px}
+/* Phones: the whole tournament name fits beside the Staff button */
+@media(max-width:480px){.frame>.top .brand{max-width:calc(100vw - 125px)!important}#brandName{font-size:clamp(11px,3.5vw,16px);letter-spacing:.01em}}

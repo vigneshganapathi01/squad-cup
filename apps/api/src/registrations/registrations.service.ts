@@ -94,6 +94,7 @@ export class RegistrationsService {
         loginEmail,
         activeLoginEmail: loginEmail,
         waOptIn: input.waOptIn === true,
+        newsOptIn: input.newsOptIn === true,
         members: {
           create: roster.map((p) => ({
             tournamentId: t.id,

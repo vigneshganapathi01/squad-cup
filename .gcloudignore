@@ -12,7 +12,7 @@
 **/node_modules/
 **/dist/
 **/dist-test/
-apps/api/.local-db/
+apps/api/.local-db*/
 apps/api/.env
 apps/api/.env.*
 **/.DS_Store

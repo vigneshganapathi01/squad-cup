@@ -87,3 +87,15 @@ export function takeFragmentToken(): string | null {
   if (m) window.history.replaceState(null, '', window.location.pathname);
   return m ? m[1] : null;
 }
+
+/** Address of an uploaded file ("/media/…" comes from the API; older ads hold a full https link). */
+export const mediaSrc = (u: string | null | undefined) => (u ? (u.startsWith('/') ? API_URL + u : u) : undefined);
+
+/** A private image (needs the login), as an address an <img> can show. Release it with URL.revokeObjectURL. */
+export async function privateImage(path: string): Promise<string> {
+  const get = () => fetch(`${API_URL}${path}`, { headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {}, credentials: 'include' });
+  let r = await get();
+  if (r.status === 401 && (await refreshSession())) r = await get();
+  if (!r.ok) throw await readError(r);
+  return URL.createObjectURL(await r.blob());
+}

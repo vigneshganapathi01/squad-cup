@@ -6,19 +6,19 @@ Written 14 Dec 2026, updated 15 Dec 2026.
 
 | | Live (justicearena.org) |
 |---|---|
-| Website + API | Runs commit `8684ab4`, API revision `justice-api-00004-nq9`. Commit `4274f07` (WhatsApp, team tools, substitutes, CSV import, better screenshot review) is on GitHub but **not deployed**. |
+| Website + API | Runs commit `8684ab4`, API revision `justice-api-00004-nq9`. Newer work on `nextgen` (WhatsApp, team tools, substitutes, CSV import, better screenshot review, then sponsors, ad uploads, bracket editor in Settings, message templates and staff password reset) is **not deployed**. |
 | Database password | To be changed before the next deploy (section 0). |
-| Database columns | `4274f07` needs two new columns. **Run the SQL before the deploy**: without them, teams can't load or register. |
+| Database upgrade | The new code needs new tables and columns. **Run the one SQL file before the deploy** (WhatsApp section, step 1): without it, the site can't load the tournament or teams. |
 | Screenshot reading | **On**, through `justice-ocr` (Mumbai), which accepts only the API's key. Not yet tested with a real upload on live. |
-| Email | **Off** until the `brevo-api-key` secret and `EMAIL_FROM` are set. Emails wait in the queue. |
-| WhatsApp (Meta) | **Off** until the two Meta secrets are saved and `4274f07` is live. |
+| Email | **On** since 16 Dec 2026, from `no-reply@justicearena.org` through Brevo. In Brevo → Security → Authorized IPs, blocking must stay **off for API keys**, because the server's address changes. |
+| WhatsApp (Meta) | **Off** until the two Meta secrets are saved and the new code is live. |
 
 **Order to do things**
 
 1. **You:** change the database password (section 0), first.
 2. **You:** run the upgrade SQL (WhatsApp section, step 1).
 3. **You, when ready:** save the Brevo key (step 2) and the two Meta secrets (WhatsApp section, step 2). The deploy can go ahead without them; email and WhatsApp just stay off.
-4. **Claude, after you say go:** deploy `4274f07`, switch on whatever has its keys, run read-only checks.
+4. **Claude, after you say go:** deploy the latest `nextgen` (API first, then the website), switch on whatever has its keys, run read-only checks.
 5. **You:** the live tests (step 8).
 
 ---
@@ -34,7 +34,7 @@ Do these one after another. Between B and C the live site may fail to load data,
 **B. Save it for the API.** This asks for the new password without showing it, and keeps the rest of the address as it is:
 
 ```bash
-read -rs "PW?New arena_app password: " && echo && gcloud secrets versions access latest --secret arena-database-url --project don-justice-ocr | PW="$PW" perl -pe 's{^(postgresql://[^:]+:)[^@]*@}{$1$ENV{PW}@}' | gcloud secrets versions add arena-database-url --data-file=- --project don-justice-ocr; unset PW
+read -rs "PW?New arena_app password: " && echo && gcloud secrets versions access latest --secret arena-database-url --project don-justice-ocr | PW="$PW" perl -pe 's{^(postgresql://[^:]+:).*@}{$1$ENV{PW}@}' | gcloud secrets versions add arena-database-url --data-file=- --project don-justice-ocr; unset PW
 ```
 
 **C. Change it in the database, then restart the API.** In Supabase → project **squad-cup** → SQL editor, run this with your new
@@ -60,17 +60,18 @@ gcloud secrets versions disable 1 --secret arena-database-url --project don-just
 
 ## Your steps (keys stay with you)
 
-### 1. Verify the sender address in Brevo
+### 1. Set up the sender in Brevo
 
-**Decided 14 Dec 2026:** there is no justicearena.org mailbox yet, so the sender is the owner's Gmail address
-(the owner gave it to Claude in chat; it is kept out of this public file).
+**Decided 16 Dec 2026:** emails go out from `no-reply@justicearena.org` (name `Justice Cup`). It is an alias of the
+Hostinger mailbox `official@justicearena.org`, so any reply to it arrives there. This replaces the Gmail sender.
 
-In Brevo: **Senders, Domains & Dedicated IPs → Senders → Add a sender** → name `Justice Cup`, email = the Gmail
-address. Brevo emails a code to that address; enter it to verify.
-
-> Gmail addresses are "free email" senders, so some teams' emails may land in spam. Ask teams to check spam and
-> mark the first email "Not spam". When a justicearena.org mailbox exists, switch: add `justicearena.org` under
-> **Domains** in Brevo, put its DNS records where the domain is managed, then change `EMAIL_FROM` (one command, step 6).
+1. Brevo -> **Senders, Domains & Dedicated IPs -> Domains -> Add a domain** -> `justicearena.org`. Choose to add the records yourself.
+2. Hostinger -> **Domains -> justicearena.org -> DNS / Nameservers**: add the records Brevo shows (a Brevo code and the DKIM records).
+   Don't change the existing MX and SPF records (they run the mailbox) or the website's records. There is already one
+   `_dmarc` record; a domain may have only one, so if Brevo asks for a different value, edit that one.
+3. Back in Brevo, click **Authenticate** until the domain shows as authenticated.
+4. **Senders -> Add a sender** -> name `Justice Cup`, email `no-reply@justicearena.org`. If Brevo sends a code, it arrives in the
+   `official@` inbox.
 
 ### 2. Save the Brevo API key as a Google secret
 
@@ -143,7 +144,7 @@ Checks right after:
 
 ```bash
 gcloud run services update justice-api --project don-justice-ocr --region asia-southeast1 \
-  --update-env-vars "EMAIL_FROM=<the Gmail sender from step 1>,EMAIL_FROM_NAME=Justice Cup" \
+  --update-env-vars "EMAIL_FROM=no-reply@justicearena.org,EMAIL_FROM_NAME=Justice Cup" \
   --update-secrets "BREVO_API_KEY=brevo-api-key:latest"
 ```
 
@@ -181,7 +182,7 @@ gcloud run services update justice-api --project don-justice-ocr --region asia-s
 
 1. Admin → **Wild Cards** → invite your own email address.
 2. Check your inbox (and spam) for "You are invited to Justice Cup Season 2 as a Wild Card".
-3. Admin → **Messages** should show it under emails as *sent*.
+3. Admin → **WhatsApp** (Emails, at the bottom) should show it under emails as *sent*.
 4. Cancel the invite afterwards.
 
 **Screenshot reading:**
@@ -197,8 +198,8 @@ gcloud run services update justice-api --project don-justice-ocr --region asia-s
 
 - **Brevo free plan: 300 emails a day.** Publishing Stage 1 for 252 teams queues 252 "your group" emails at once. With
   registration emails the same day, the 300 can run out. Emails Brevo refuses are retried 4 times over about 30 minutes, then
-  marked *failed* in Admin → Messages. Upgrade Brevo for the tournament days, or publish stages on different days.
-- Match results, room details and reminders go **only** to the WhatsApp queue (Admin → Messages), not by email, to save
+  marked *failed* in Admin → WhatsApp. Upgrade Brevo for the tournament days, or publish stages on different days.
+- Match results, room details and reminders go **only** to the WhatsApp queue (Admin → WhatsApp), not by email, to save
   the daily email limit.
 
 ## Undo
@@ -210,8 +211,10 @@ gcloud run services update justice-api --project don-justice-ocr --region asia-s
 ## WhatsApp (Meta) and the features ported from the old demo (added 14 Dec 2026, local only, not live)
 
 **1. Database (you run this).** In the Supabase SQL editor, run
-`infrastructure/database/upgrades/2026-12-15-ported-features.sql`. It adds two columns
-(`teams.wa_opt_in`, `substitute_requests.answer`), is safe to run twice, and ends with a check query.
+`infrastructure/database/upgrades/2026-12-16-sponsors-settings.sql`. **This one file is enough**: it also holds the
+two columns of the 2026-12-15 file. It adds the tables `media` (uploaded files) and `sponsors`, and columns for ads, the
+tournament logo, the rules, "pause messages", result screenshots, cancelled matches and the "next tournament" opt-in. It deletes nothing, is safe to run twice, and ends with a check where
+every column should say `true`.
 
 **2. Meta secrets (you save these).** In Google Secret Manager (project `don-justice-ocr`), save the Meta
 permanent token as `whatsapp-token` and the Phone number ID as `whatsapp-phone-id`. Claude never reads them.
@@ -219,12 +222,20 @@ permanent token as `whatsapp-token` and the Phone number ID as `whatsapp-phone-i
 **3. Claude's step (only after you say go).** Point `justice-api` at those two secrets
 (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`) and deploy. Optional settings, with their defaults:
 `WHATSAPP_API_VERSION=v24.0`, `WHATSAPP_LANG=en`, `WHATSAPP_DAILY_CAP=240`,
-`WA_TPL_REGISTERED=team_registered`, `WA_TPL_APPROVED=team_approved`, `WA_TPL_UPDATE=team_update`.
+`WA_TEMPLATES=basic`, `WA_TPL_REGISTERED=team_registered`, `WA_TPL_APPROVED=team_approved`, `WA_TPL_UPDATE=team_update`.
 **Never set `DEMO_TOOLS` on live**: it turns on "Reset everything".
+
+Admin → **WhatsApp** lists all 16 templates with the text to paste into Meta and a backup wording. `WA_TEMPLATES=basic` sends
+with the registered, approved and general update templates. Set `WA_TEMPLATES=full` only after all 16 are approved in Meta. The "next tournament" news (Marketing) goes only to captains who
+ticked the news box at registration, and never by itself while `WA_TEMPLATES=basic`.
+
+**Uploaded files** (ads, sponsor logos, tournament logo, complaint screenshots) are kept in the database: images up to 2 MB,
+videos up to 8 MB, 120 MB per tournament. Result screenshots have their own 200 MB (up to 4 per match). Complaint and
+result screenshots can be opened by staff only. The free Supabase plan holds 500 MB in total.
 
 **How sending works**
 - Only captains who ticked "Send me match updates on WhatsApp" at registration get automatic messages.
-  Everyone else stays in the hand-sent list (Admin → Messages → WhatsApp) as before.
+  Everyone else stays in the hand-sent list (Admin → WhatsApp) as before.
 - `team_registered` {{5}} was the old demo's temporary password. The new site has none, so {{5}} says
   "set it with the link in your email". Check the approved template text still reads well with that.
 - Meta's "won't work" answers (bad number, template not approved, no payment method) are marked

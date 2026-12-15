@@ -1,8 +1,10 @@
 'use client';
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { CGroup, CMatch, Competition, CStage, matchPoints, RESULT_LABEL, STATUS_LABEL, when } from '@/lib/competition';
+import { CGroup, CMatch, Competition, CStage, matchPoints, RESULT_LABEL, statusText, when } from '@/lib/competition';
+import { IMAGE_TYPES, uploadShot } from '@/lib/upload';
 import { Ask } from './ask';
+import { MatchShots } from './private-shot';
 
 type Item = { st: CStage; g: CGroup; m: CMatch };
 const done = (m: CMatch) => m.resultStatus === 'APPROVED' || m.resultStatus === 'SKIPPED';
@@ -18,7 +20,7 @@ function useCompetition(tournamentId: string) {
     setErr(null);
     setMsg(null);
     try {
-      const r = await api<Competition | { queued: number }>(path, { method, json });
+      const r = await api<Competition | { queued: number } | { ok: boolean }>(path, { method, json });
       if ('stages' in r) setC(r);
       if (okText) setMsg('queued' in r ? `${r.queued} message(s) queued. ${okText}` : okText);
       return true;
@@ -33,19 +35,41 @@ function useCompetition(tournamentId: string) {
     setLoaded(true);
     void run(`/admin/tournaments/${tournamentId}/competition`, 'GET');
   }
-  return { c, err, msg, busy, run };
+  /** Uploads the chosen screenshots first, then saves the results (the server wants the screenshots to be there). */
+  async function saveResults(matchId: string, body: object, files: File[], okText: string) {
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      for (const f of files) await uploadShot(matchId, f);
+    } catch (e) {
+      setErr(`Screenshot not uploaded, results not saved. ${e instanceof ApiError ? e.message : ''}`);
+      setC(await api<Competition>(`/admin/tournaments/${tournamentId}/competition`).catch(() => c));
+      setBusy(false);
+      return false;
+    }
+    const ok = await run(`/admin/matches/${matchId}/results`, 'PUT', body, okText);
+    // The files are saved even when the results were refused: show them, so they are not uploaded twice.
+    if (!ok && files.length) setC(await api<Competition>(`/admin/tournaments/${tournamentId}/competition`).catch(() => c));
+    return ok;
+  }
+  async function dropShot(matchId: string, id: string) {
+    if (await run(`/admin/matches/${matchId}/screenshots/${id}`, 'DELETE')) void run(`/admin/tournaments/${tournamentId}/competition`, 'GET', undefined, 'Screenshot deleted.');
+  }
+  return { c, err, msg, busy, run, saveResults, dropShot };
 }
 
 /** Admin / room creator → Room panel (old site viewRoom): match queue, check-in, room details, live, results entry. */
 export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; canApprove: boolean }) {
-  const { c, err, msg, busy, run } = useCompetition(tournamentId);
+  const { c, err, msg, busy, run, saveResults, dropShot } = useCompetition(tournamentId);
   const [sel, setSel] = useState<string | null>(null);
   if (!c) return err ? <div className="errors">{err}</div> : <p className="muted">Loading…</p>;
   const live = c.stages.filter((s) => s.status === 'published');
   const all: Item[] = live.flatMap((st) => st.groups.flatMap((g) => g.matches.map((m) => ({ st, g, m }))));
+  // Cancelled matches stay at the end of the list, so they can get a new time.
   const queue = all
-    .filter((x) => !done(x.m))
-    .sort((a, b) => (a.m.scheduledAt ?? '').localeCompare(b.m.scheduledAt ?? '') || a.g.label.localeCompare(b.g.label));
+    .filter((x) => !done(x.m) || x.m.cancelReason)
+    .sort((a, b) => Number(!!a.m.cancelReason) - Number(!!b.m.cancelReason) || (a.m.scheduledAt ?? '').localeCompare(b.m.scheduledAt ?? '') || a.g.label.localeCompare(b.g.label));
   const cur = all.find((x) => x.m.id === sel) ?? queue[0];
   if (!live.length)
     return (
@@ -67,15 +91,15 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
     <>
       <h1>Room panel</h1>
       <p className="sub">
-        {live.map((x) => x.name).join(' · ')} · {queue.length} matches left{' '}
+        {live.map((x) => x.name).join(' · ')} · {queue.filter((x) => !x.m.cancelReason).length} matches left{' '}
         {live.map((x) => (
           <button
             key={x.id}
             type="button"
             className="btn ghost small"
             disabled={busy}
-            title="Queues a WhatsApp reminder for the next match of every group (Messages page)"
-            onClick={() => run(`/admin/stages/${x.id}/remind`, 'POST', undefined, 'Reminders are on the Messages page, ready to send.')}
+            title="Queues a WhatsApp reminder for the next match of every group (WhatsApp page)"
+            onClick={() => run(`/admin/stages/${x.id}/remind`, 'POST', undefined, 'Reminders are on the WhatsApp page, ready to send.')}
           >
             Remind {live.length > 1 ? x.name : 'teams'} of the next match
           </button>
@@ -102,7 +126,7 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
                 {gLabel(x.g)} · {x.st.kind === 'cs' ? 'Game' : 'Match'} {x.m.no}
               </span>
               <span className="small muted">
-                {when(x.m.scheduledAt)} · {x.m.resultStatus === 'SUBMITTED' ? 'waiting' : STATUS_LABEL[x.m.status]}
+                {when(x.m.scheduledAt)} · {x.m.resultStatus === 'SUBMITTED' ? 'waiting' : statusText(x.m)}
               </span>
             </a>
           ))}
@@ -113,7 +137,7 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
               {st.name} · {gLabel(g)} · {st.kind === 'cs' ? `Game ${m.no} of up to ${st.bestOf ?? 1}` : `Match ${m.no} · ${m.map}`} · {when(m.scheduledAt)}
             </h3>
             <span className={`badge ${m.status === 'LIVE' ? 'b-live' : 'b-warn'}`}>
-              {m.resultStatus !== 'NONE' ? RESULT_LABEL[m.resultStatus] : STATUS_LABEL[m.status]}
+              {m.resultStatus !== 'NONE' && !m.cancelReason ? RESULT_LABEL[m.resultStatus] : statusText(m)}
             </span>
           </div>
           <div className="row" style={{ margin: '8px 0 12px' }}>
@@ -155,7 +179,26 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
                 Mark LIVE
               </button>
             ) : null}
+            {m.status === 'LIVE' ? (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                title="The match is over. Teams no longer see the room; enter the results below."
+                onClick={() => run(`/admin/matches/${m.id}`, 'PATCH', { status: 'DONE' }, 'Match completed. Enter the results below.')}
+              >
+                Mark completed
+              </button>
+            ) : null}
           </div>
+          {m.cancelReason ? (
+            <div className="errors">
+              <b>This match is cancelled.</b> Reason: {m.cancelReason}. It does not count. Give it a new time to play it after all.
+            </div>
+          ) : null}
+          {m.resultStatus === 'NONE' || m.cancelReason ? (
+            <ChangeMatch key={m.id + m.scheduledAt + m.status} m={m} busy={busy} canCancel={canApprove && st.kind !== 'cs' && !m.cancelReason} teams={g.teams.length} run={run} />
+          ) : null}
           {m.resultStatus === 'SUBMITTED' && canApprove ? (
             <div className="notice">
               Results are waiting for approval.{' '}
@@ -169,15 +212,114 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
               </button>
             </div>
           ) : null}
-          {st.kind === 'cs' ? (
-            <CsForm key={m.id + m.resultStatus} g={g} m={m} busy={busy} canApprove={canApprove} run={run} />
+          {m.cancelReason ? null : st.kind === 'cs' ? (
+            <CsForm key={m.id + m.resultStatus} g={g} m={m} busy={busy} canApprove={canApprove} save={saveResults} dropShot={dropShot} />
           ) : (
-            <ResultsForm key={m.id + m.resultStatus} g={g} m={m} busy={busy} canApprove={canApprove} run={run} />
+            <ResultsForm key={m.id + m.resultStatus} g={g} m={m} busy={busy} canApprove={canApprove} save={saveResults} dropShot={dropShot} />
           )}
         </div>
       </div>
     </>
   );
+}
+
+const inputTime = (iso: string | null) => new Date((iso ? new Date(iso).getTime() : Date.now()) + 330 * 60_000).toISOString().slice(0, 16);
+
+/** "Move match" and "Cancel match": both tell every team of the match why, by email and WhatsApp. */
+function ChangeMatch({
+  m,
+  busy,
+  canCancel,
+  teams,
+  run,
+}: {
+  m: CMatch;
+  busy: boolean;
+  canCancel: boolean;
+  teams: number;
+  run: (p: string, me: string, j?: unknown, ok?: string) => Promise<boolean>;
+}) {
+  const [at, setAt] = useState(inputTime(m.scheduledAt));
+  const [reason, setReason] = useState('');
+  const [ask, setAsk] = useState(false);
+  const ready = reason.trim().length >= 3;
+  const told = `The ${teams} teams get a message.`;
+  return (
+    <details style={{ marginBottom: 12 }} open={!!m.cancelReason}>
+      <summary>{m.cancelReason ? 'Give this match a new time' : canCancel ? 'Move or cancel this match' : 'Move this match'}</summary>
+      <div className="row" style={{ marginTop: 8, alignItems: 'flex-end' }}>
+        <label className="small">
+          New time (IST)
+          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+        </label>
+        <label className="small" style={{ flex: '1 1 220px' }}>
+          Reason (the teams see it)
+          <input value={reason} maxLength={200} placeholder="For example: server issue in the room" onChange={(e) => setReason(e.target.value)} />
+        </label>
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || !ready || !at}
+          onClick={() => run(`/admin/matches/${m.id}/move`, 'POST', { at: new Date(`${at}:00+05:30`).toISOString(), reason }, `Match moved. ${told}`)}
+        >
+          Move match
+        </button>
+        {canCancel ? (
+          <button type="button" className="btn red" disabled={busy || !ready} onClick={() => setAsk(true)}>
+            Cancel match
+          </button>
+        ) : null}
+      </div>
+      <p className="small muted" style={{ margin: '6px 0 0' }}>
+        {told} Check-in and the room start again for the new time.{canCancel ? ' A cancelled match does not count in the standings.' : ''}
+      </p>
+      {ask ? (
+        <Ask
+          msg={`Cancel this match? It will not count in the standings. ${told}`}
+          onNo={() => setAsk(false)}
+          onYes={() => {
+            setAsk(false);
+            void run(`/admin/matches/${m.id}/cancel`, 'POST', { reason }, `Match cancelled. ${told}`);
+          }}
+        />
+      ) : null}
+    </details>
+  );
+}
+
+type SaveResults = (matchId: string, body: object, files: File[], okText: string) => Promise<boolean>;
+
+/** Result screenshots of a match: the saved ones, and the files to send with the results. Needed once (demo rule). */
+function useShots(m: CMatch, canApprove: boolean, dropShot: (matchId: string, id: string) => void): { ui: ReactNode; files: File[]; ready: boolean; noShots: boolean } {
+  const [files, setFiles] = useState<File[]>([]);
+  const [none, setNone] = useState(false);
+  const saved = m.shots ?? [];
+  const needed = m.resultStatus !== 'APPROVED' && !saved.length;
+  return {
+    files,
+    noShots: none,
+    ready: !needed || !!files.length || none,
+    ui: (
+      <div style={{ marginTop: 10 }}>
+        <label htmlFor={`shots-${m.id}`}>Screenshots of the result {needed ? '(required)' : ''}</label>
+        <MatchShots matchId={m.id} shots={saved} onDrop={(id) => dropShot(m.id, id)} />
+        {saved.length < 4 ? (
+          <input
+            id={`shots-${m.id}`}
+            type="file"
+            accept={IMAGE_TYPES}
+            multiple
+            onChange={(e) => setFiles([...(e.target.files ?? [])].slice(0, 4 - saved.length))}
+          />
+        ) : null}
+        {needed && canApprove && !files.length ? (
+          <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input type="checkbox" checked={none} onChange={(e) => setNone(e.target.checked)} /> There is no screenshot (this is noted in the activity log)
+          </label>
+        ) : null}
+      </div>
+    ),
+  };
 }
 
 function RoomForm({
@@ -240,14 +382,17 @@ function CsForm({
   m,
   busy,
   canApprove,
-  run,
+  save: saveResults,
+  dropShot,
 }: {
   g: CGroup;
   m: CMatch;
   busy: boolean;
   canApprove: boolean;
-  run: (p: string, me: string, j?: unknown, ok?: string) => Promise<boolean>;
+  save: SaveResults;
+  dropShot: (matchId: string, id: string) => void;
 }) {
+  const shots = useShots(m, canApprove, dropShot);
   const existing = new Map(m.results.map((r) => [r.teamId, r]));
   const [rows, setRows] = useState(() =>
     g.teams.map((t) => ({ teamId: t.id, name: t.name, rounds: String(existing.get(t.id)?.rounds ?? ''), kills: String(existing.get(t.id)?.kills ?? 0) })),
@@ -257,7 +402,7 @@ function CsForm({
   const winner = rows.filter((r) => r.rounds === '4');
   function save(approve: boolean) {
     const results = rows.map((r) => ({ teamId: r.teamId, rounds: Number(r.rounds) || 0, kills: Math.max(0, Number(r.kills) || 0) }));
-    void run(`/admin/matches/${m.id}/results`, 'PUT', { results, approve }, approve ? 'Game result published.' : 'Game result sent for approval.');
+    void saveResults(m.id, { results, approve, noShots: shots.noShots }, shots.files, approve ? 'Game result published.' : 'Game result sent for approval.');
   }
   return (
     <>
@@ -311,15 +456,16 @@ function CsForm({
           </tbody>
         </table>
       </div>
+      {locked ? <MatchShots matchId={m.id} shots={m.shots ?? []} /> : shots.ui}
       {!locked ? (
         <div className="row" style={{ marginTop: 10 }}>
           {canApprove ? (
-            <button type="button" className="btn" disabled={busy || winner.length !== 1} onClick={() => save(true)}>
+            <button type="button" className="btn" disabled={busy || winner.length !== 1 || !shots.ready} onClick={() => save(true)}>
               {m.resultStatus === 'APPROVED' ? 'Save correction' : 'Publish result'}
             </button>
           ) : null}
           {m.resultStatus !== 'APPROVED' ? (
-            <button type="button" className={`btn ${canApprove ? 'ghost' : ''}`} disabled={busy || winner.length !== 1} onClick={() => save(false)}>
+            <button type="button" className={`btn ${canApprove ? 'ghost' : ''}`} disabled={busy || winner.length !== 1 || !shots.ready} onClick={() => save(false)}>
               Submit for approval
             </button>
           ) : null}
@@ -335,14 +481,17 @@ function ResultsForm({
   m,
   busy,
   canApprove,
-  run,
+  save: saveResults,
+  dropShot,
 }: {
   g: CGroup;
   m: CMatch;
   busy: boolean;
   canApprove: boolean;
-  run: (p: string, me: string, j?: unknown, ok?: string) => Promise<boolean>;
+  save: SaveResults;
+  dropShot: (matchId: string, id: string) => void;
 }) {
+  const shots = useShots(m, canApprove, dropShot);
   const existing = new Map(m.results.map((r) => [r.teamId, r]));
   const [rows, setRows] = useState(() =>
     g.teams.map((t) => {
@@ -358,7 +507,7 @@ function ResultsForm({
     const results = rows
       .filter((r) => r.noShow || r.place)
       .map((r) => (r.noShow ? { teamId: r.teamId, noShow: true } : { teamId: r.teamId, place: Number(r.place), kills: Math.max(0, Number(r.kills) || 0) }));
-    void run(`/admin/matches/${m.id}/results`, 'PUT', { results, approve }, approve ? 'Results published. Standings updated.' : 'Results sent for approval.');
+    void saveResults(m.id, { results, approve, noShots: shots.noShots }, shots.files, approve ? 'Results published. Standings updated.' : 'Results sent for approval.');
   }
   const taken = new Set(rows.filter((r) => !r.noShow && r.place).map((r) => r.place));
   return (
@@ -427,15 +576,16 @@ function ResultsForm({
           </tbody>
         </table>
       </div>
+      {locked ? <MatchShots matchId={m.id} shots={m.shots ?? []} /> : shots.ui}
       {!locked ? (
         <div className="row" style={{ marginTop: 10 }}>
           {canApprove ? (
-            <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>
+            <button type="button" className="btn" disabled={busy || !shots.ready} onClick={() => save(true)}>
               {m.resultStatus === 'APPROVED' ? 'Save correction' : 'Publish results'}
             </button>
           ) : null}
           {m.resultStatus !== 'APPROVED' ? (
-            <button type="button" className={`btn ${canApprove ? 'ghost' : ''}`} disabled={busy} onClick={() => save(false)}>
+            <button type="button" className={`btn ${canApprove ? 'ghost' : ''}`} disabled={busy || !shots.ready} onClick={() => save(false)}>
               Submit for approval
             </button>
           ) : null}
@@ -447,10 +597,10 @@ function ResultsForm({
 }
 
 /** Admin → Results to approve (old site viewResults), plus every published result for corrections. */
-export function AdminResults({ tournamentId }: { tournamentId: string }) {
-  const { c, err, msg, busy, run } = useCompetition(tournamentId);
+export function AdminResults({ tournamentId, openMatch = null }: { tournamentId: string; openMatch?: string | null }) {
+  const { c, err, msg, busy, run, saveResults, dropShot } = useCompetition(tournamentId);
   const [ask, setAsk] = useState<null | { text: string; f: () => void }>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(openMatch);
   if (!c) return err ? <div className="errors">{err}</div> : <p className="muted">Loading…</p>;
   const all: Item[] = c.stages.filter((s) => s.status !== 'draft').flatMap((st) => st.groups.flatMap((g) => g.matches.map((m) => ({ st, g, m }))));
   const waiting = all.filter((x) => x.m.resultStatus === 'SUBMITTED');
@@ -513,6 +663,7 @@ export function AdminResults({ tournamentId }: { tournamentId: string }) {
               {x.st.name} · {gLabel(x.g)} · {x.st.kind === 'cs' ? 'Game' : 'Match'} {x.m.no}
             </h3>
             {table(x)}
+            {x.m.shots?.length ? <MatchShots matchId={x.m.id} shots={x.m.shots} /> : <p className="small muted">Screenshots: none</p>}
             <div className="row" style={{ marginTop: 8 }}>
               <button
                 type="button"
@@ -539,15 +690,18 @@ export function AdminResults({ tournamentId }: { tournamentId: string }) {
           <h2>Published results (running stages)</h2>
           <p className="small muted">Open one to correct positions or kills. Standings update at once.</p>
           {published.map((x) => (
-            <details key={x.m.id} open={open === x.m.id} onToggle={(e) => (e.currentTarget.open ? setOpen(x.m.id) : open === x.m.id && setOpen(null))}>
+            <details
+              key={x.m.id}
+              ref={x.m.id === openMatch ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}
+              open={open === x.m.id} onToggle={(e) => (e.currentTarget.open ? setOpen(x.m.id) : open === x.m.id && setOpen(null))}>
               <summary>
                 {x.st.name} · {gLabel(x.g)} · {x.st.kind === 'cs' ? 'Game' : 'Match'} {x.m.no}
               </summary>
               {open === x.m.id ? (
                 x.st.kind === 'cs' ? (
-                  <CsForm key={x.m.id + x.m.results.length} g={x.g} m={x.m} busy={busy} canApprove run={run} />
+                  <CsForm key={x.m.id + x.m.results.length} g={x.g} m={x.m} busy={busy} canApprove save={saveResults} dropShot={dropShot} />
                 ) : (
-                  <ResultsForm key={x.m.id + x.m.results.length} g={x.g} m={x.m} busy={busy} canApprove run={run} />
+                  <ResultsForm key={x.m.id + x.m.results.length} g={x.g} m={x.m} busy={busy} canApprove save={saveResults} dropShot={dropShot} />
                 )
               ) : null}
             </details>

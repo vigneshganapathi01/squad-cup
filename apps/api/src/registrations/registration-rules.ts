@@ -31,6 +31,8 @@ export const registrationSchema = z.object({
     .optional(),
   /** The captain agreed to get match updates on WhatsApp. */
   waOptIn: z.boolean().optional(),
+  /** The captain wants to hear on WhatsApp when the next tournament opens. */
+  newsOptIn: z.boolean().optional(),
 });
 export type RegistrationInput = z.infer<typeof registrationSchema>;
 

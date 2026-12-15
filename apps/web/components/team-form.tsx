@@ -17,6 +17,7 @@ export interface TeamPayload {
   players: PlayerRow[];
   sub?: PlayerRow;
   waOptIn?: boolean;
+  newsOptIn?: boolean;
 }
 
 /**
@@ -47,6 +48,7 @@ export function TeamForm({
   const [sub, setSub] = useState<PlayerRow>(initial?.sub ? { ...initial.sub } : blank());
   const [agree, setAgree] = useState(edit);
   const [waOptIn, setWaOptIn] = useState(true);
+  const [news, setNews] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -65,7 +67,7 @@ export function TeamForm({
     setError(null);
     try {
       const hasSub = Object.values(sub).some((v) => v.trim());
-      await onSubmit({ name: name.trim(), players, ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn }) });
+      await onSubmit({ name: name.trim(), players, ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn, newsOptIn: news }) });
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError('Something went wrong. Please try again.', 0));
     } finally {
@@ -121,6 +123,10 @@ export function TeamForm({
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
               <input type="checkbox" name="waOptIn" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} /> Send our Team ID and match updates to
               the captain&apos;s WhatsApp.
+            </label>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
+              <input type="checkbox" name="newsOptIn" checked={news} onChange={(e) => setNews(e.target.checked)} /> Also tell the captain on WhatsApp when the
+              next tournament opens. (optional)
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
               <input type="checkbox" name="agree" checked={agree} onChange={(e) => setAgree(e.target.checked)} required /> I accept the{' '}

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { STATUS_LABEL, when, type MatchStatus } from '@/lib/competition';
+import { statusText, when, type MatchStatus } from '@/lib/competition';
 
 interface TeamMatch {
   id: string;
@@ -9,6 +9,7 @@ interface TeamMatch {
   map: string | null;
   status: MatchStatus;
   scheduledAt: string | null;
+  cancelReason?: string | null;
   checkedIn: boolean;
   canCheckIn: boolean;
   room: { roomId: string; roomPassword: string } | null;
@@ -87,7 +88,7 @@ export function TeamMatches({ data, reload }: { data: TeamStage[]; reload: () =>
                             Check in
                           </button>
                         ) : (
-                          STATUS_LABEL[m.status]
+                          statusText(m)
                         )}
                       </td>
                       <td>
@@ -96,7 +97,7 @@ export function TeamMatches({ data, reload }: { data: TeamStage[]; reload: () =>
                             ID <b>{m.room.roomId}</b> · Pass <b>{m.room.roomPassword}</b>
                           </span>
                         ) : (
-                          <span className="muted small">15 min before start</span>
+                          <span className="muted small">{m.cancelReason ?? '15 min before start'}</span>
                         )}
                       </td>
                       <td>

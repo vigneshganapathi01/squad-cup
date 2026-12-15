@@ -21,6 +21,8 @@ const formatSchema = z
       z.string().max(10),
       z.object({ total: z.number().int().min(0).max(5000).optional(), qualified: z.number().int().min(0).max(5000).nullable().optional() }).strict(),
     ),
+    capacity: z.number().int().min(2).max(5000),
+    wildcardSlots: z.number().int().min(0).max(500),
     preset: z.enum(['standard', 'quick', 'long', 'rush']),
   })
   .partial()
@@ -36,9 +38,12 @@ const publishSchema = z
   })
   .strict();
 const matchSchema = z
-  .object({ status: z.enum(['SCHEDULED', 'CHECKIN', 'LIVE']), scheduledAt: z.coerce.date(), map: z.string().trim().min(1).max(40) })
+  .object({ status: z.enum(['SCHEDULED', 'CHECKIN', 'LIVE', 'DONE']), scheduledAt: z.coerce.date(), map: z.string().trim().min(1).max(40) })
   .partial()
   .strict();
+const reason = z.string().trim().min(3, 'Write the reason: the teams will see it').max(200);
+const newTimeSchema = z.object({ at: z.coerce.date(), reason }).strict();
+const cancelSchema = z.object({ reason }).strict();
 const roomSchema = z
   .object({
     roomId: z
@@ -65,6 +70,8 @@ const resultsSchema = z
   .object({
     approve: z.boolean().default(false),
     source: z.enum(['manual', 'ocr']).default('manual'),
+    /** "No screenshot available" (only for staff who may approve results). */
+    noShots: z.boolean().default(false),
     results: z
       .array(
         z
@@ -169,6 +176,18 @@ export class CompetitionController {
   }
 
   @RequirePermissions('match.room.manage')
+  @Post('admin/matches/:id/move')
+  moveMatch(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(newTimeSchema)) b: z.infer<typeof newTimeSchema>) {
+    return this.c.moveMatch(p, id, b.at, b.reason);
+  }
+
+  @RequirePermissions('result.approve')
+  @Post('admin/matches/:id/cancel')
+  cancelMatch(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(cancelSchema)) b: z.infer<typeof cancelSchema>) {
+    return this.c.cancelMatch(p, id, b.reason);
+  }
+
+  @RequirePermissions('match.room.manage')
   @Put('admin/matches/:id/room')
   room(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(roomSchema)) b: z.infer<typeof roomSchema>) {
     return this.c.setRoom(p, id, b.roomId, b.roomPassword, b.release);
@@ -183,7 +202,7 @@ export class CompetitionController {
   @RequirePermissions('result.submit')
   @Put('admin/matches/:id/results')
   results(@CurrentPrincipal() p: Principal, @Param('id') id: string, @Body(new ZodPipe(resultsSchema)) b: z.infer<typeof resultsSchema>) {
-    return this.c.saveResults(p, id, b.results, b.approve, b.source);
+    return this.c.saveResults(p, id, b.results, b.approve, b.source, b.noShots);
   }
 
   @RequirePermissions('match.room.manage')

@@ -1,11 +1,22 @@
 'use client';
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { LANE, PRESETS, scoreOf, TEMPLATES, type Competition, type CStage } from '@/lib/competition';
+import { LANE, scoreOf, type Competition, type CStage } from '@/lib/competition';
 import { Ask } from './ask';
+import { BracketEditor } from './admin-bracket';
 
 /** Admin → Stages & groups (old site viewStages): bracket format, generate, adjust groups, publish, approve qualifiers. */
-export function AdminStages({ tournamentId, slots, wildCards }: { tournamentId: string; slots: number; wildCards: number }) {
+export function AdminStages({
+  tournamentId,
+  slots,
+  wildCards,
+  onSaved,
+}: {
+  tournamentId: string;
+  slots: number;
+  wildCards: number;
+  onSaved: () => void;
+}) {
   const [c, setC] = useState<Competition | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -41,7 +52,6 @@ export function AdminStages({ tournamentId, slots, wildCards }: { tournamentId: 
   const canGenerate = !!nextPlan && (tpl || !cur || cur.status === 'done');
   const open = c.stages.filter((s) => s.status !== 'done' || s === cur);
   const confirm = (text: string, f: () => void) => setAsk({ text, run: f });
-  const fmt = (b: object, done: string) => run(`/admin/tournaments/${tournamentId}/format`, 'PUT', b, done);
   const feeding = nextPlan?.from?.map((k) => c.stages.find((s) => s.tpl === k)?.qualified.length ?? 0).reduce((a, b) => a + b, 0) ?? 0;
 
   return (
@@ -60,7 +70,7 @@ export function AdminStages({ tournamentId, slots, wildCards }: { tournamentId: 
             disabled={busy}
             onClick={() =>
               confirm('Send every approved team a reminder that the tournament starts (email, and the WhatsApp queue)?', () =>
-                run(`/admin/tournaments/${tournamentId}/remind`, 'POST', undefined, 'Emails go out automatically; WhatsApp messages wait on the Messages page.'),
+                run(`/admin/tournaments/${tournamentId}/remind`, 'POST', undefined, 'Emails go out automatically; WhatsApp messages wait on the WhatsApp page.'),
               )
             }
           >
@@ -70,61 +80,15 @@ export function AdminStages({ tournamentId, slots, wildCards }: { tournamentId: 
       ) : null}
 
       <Roadmap c={c} />
-      {c.stages.length === 0 ? (
-        <div className="card">
-          <h3>Format</h3>
-          <label>
-            Roadmap
-            <select
-              value={c.format.template ?? ''}
-              disabled={busy}
-              onChange={(e) => {
-                const v = e.target.value || null;
-                confirm(
-                  v
-                    ? `Use the ${TEMPLATES.find((x) => x.key === v)?.label} template? Slots and Wild Card places change to the template's numbers.`
-                    : 'Go back to the normal bracket (stages of 12-team groups)?',
-                  () => fmt({ template: v }, v ? 'Template chosen. Check the numbers below.' : 'Normal bracket.'),
-                );
-              }}
-            >
-              <option value="">Normal bracket</option>
-              {TEMPLATES.map((x) => (
-                <option key={x.key} value={x.key}>
-                  {x.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!tpl ? (
-            <>
-              <p className="small muted" style={{ marginBottom: 6 }}>
-                Quick presets fill the bracket from the slots and Wild Card places:
-              </p>
-              <div className="row" style={{ flexWrap: 'wrap' }}>
-                {PRESETS.map((x) => (
-                  <button
-                    key={x.key}
-                    type="button"
-                    className="btn ghost small"
-                    title={x.note}
-                    disabled={busy}
-                    onClick={() => fmt({ preset: x.key }, `${x.label} preset applied.`)}
-                  >
-                    {x.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
-      {tpl ? (
-        !c.stages.some((s) => s.final) ? (
-          <TemplateForm c={c} busy={busy} onSave={(b) => fmt(b, 'Template numbers saved.')} />
-        ) : null
-      ) : c.stages.length === 0 || !c.stages.some((s) => s.final) ? (
-        <FormatForm c={c} busy={busy} onSave={(b) => fmt(b, 'Bracket saved.')} />
+      {!c.stages.some((s) => s.final) ? (
+        <BracketEditor
+          key={`${c.stages.length}:${JSON.stringify(c.format)}:${slots}:${wildCards}`}
+          c={c}
+          slots={slots}
+          wildCards={wildCards}
+          busy={busy}
+          onSave={(b, done) => void run(`/admin/tournaments/${tournamentId}/format`, 'PUT', b, done).then(onSaved)}
+        />
       ) : null}
 
       {canGenerate ? (
@@ -267,189 +231,6 @@ function Roadmap({ c }: { c: Competition }) {
   );
 }
 
-function FormatForm({ c, busy, onSave }: { c: Competition; busy: boolean; onSave: (b: object) => void }) {
-  function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const nums = (k: string) =>
-      String(fd.get(k) ?? '')
-        .split(/[ ,→>]+/)
-        .map((x) => Number(x.trim()))
-        .filter((x) => x > 0);
-    const body: Record<string, unknown> = {
-      path: nums('path'),
-      wcStage: Number(fd.get('wcStage') ?? 0),
-      matches: nums('matches'),
-      finalMode: fd.get('finalMode') === 'rush' ? 'rush' : 'normal',
-      rushTarget: Number(fd.get('rushTarget') || 80),
-      firstTime: String(fd.get('firstTime') || '18:00'),
-      gapMinutes: Number(fd.get('gapMinutes') || 40),
-    };
-    const names = String(fd.get('names') ?? '')
-      .split(',')
-      .map((x) => x.trim());
-    if (names.some(Boolean)) body.names = names;
-    onSave(body);
-  }
-  const f = c.format;
-  return (
-    <form className="card" onSubmit={save}>
-      <h3>Bracket</h3>
-      <p className="small muted">
-        Team counts after Stage 1, each a multiple of 12; the last one is the Grand Final. Stages that already exist keep their numbers.
-      </p>
-      <div className="grid g2">
-        <label>
-          Teams in each later stage
-          <input name="path" defaultValue={f.path.join(', ')} placeholder="168, 84, 48, 24, 12" required />
-        </label>
-        <label>
-          Wild Cards join at stage
-          <select name="wcStage" defaultValue={String(f.wcStage)}>
-            <option value="0">No Wild Cards</option>
-            {f.path.map((_, i) => (
-              <option key={i} value={i + 1}>
-                {c.plan[i + 1]?.name ?? `Stage ${i + 2}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Matches per group, each stage
-          <input name="matches" defaultValue={c.plan.map((p) => p.matches).join(', ')} />
-        </label>
-        <label>
-          Stage names (optional, comma separated)
-          <input name="names" defaultValue={(f.names ?? []).join(', ')} placeholder="Stage 1, Stage 2, …, Grand Final" />
-        </label>
-        <label>
-          Grand Final
-          <select name="finalMode" defaultValue={f.finalMode}>
-            <option value="normal">Most points wins</option>
-            <option value="rush">Champion Rush (12-team final)</option>
-          </select>
-        </label>
-        <label>
-          Champion Rush points target
-          <input name="rushTarget" type="number" min={1} defaultValue={f.rushTarget} />
-        </label>
-        <label>
-          First match time (IST)
-          <input name="firstTime" type="time" defaultValue={f.firstTime ?? '18:00'} />
-        </label>
-        <label>
-          Minutes between matches
-          <input name="gapMinutes" type="number" min={10} max={240} defaultValue={f.gapMinutes ?? 40} />
-        </label>
-      </div>
-      <button className="btn" disabled={busy}>
-        Save bracket
-      </button>
-    </form>
-  );
-}
-
-/** Template numbers (old site tplEditor): stages are fixed; the admin edits Total and Qualified. Wild Cards are worked out. */
-function TemplateForm({ c, busy, onSave }: { c: Competition; busy: boolean; onSave: (b: object) => void }) {
-  const [counts, setCounts] = useState<Record<string, { total?: number; qualified?: number | null }>>(() =>
-    Object.fromEntries(
-      c.plan.map((p) => [
-        p.key!,
-        {
-          total: p.entering,
-          qualified: p.final || p.kind === 'cs' ? null : p.advancing,
-        },
-      ]),
-    ),
-  );
-  const set = (k: string, f: 'total' | 'qualified', v: string) =>
-    setCounts((x) => ({
-      ...x,
-      [k]: { ...x[k], [f]: v === '' ? undefined : Number(v) },
-    }));
-  const doneKeys = new Set(c.stages.filter((s) => s.status === 'done').map((s) => s.tpl));
-  const madeKeys = new Set(c.stages.map((s) => s.tpl));
-  return (
-    <form
-      className="card"
-      onSubmit={(e) => {
-        e.preventDefault();
-        onSave({ tplCounts: counts });
-      }}
-    >
-      <h3>{c.format.templateLabel}: team numbers</h3>
-      <p className="small muted">
-        The stages are fixed by the template. Change Total and Qualified; Wild Cards are what is left (Total minus the qualifiers coming in). Pools of a paired
-        stage play each other in lobbies of 12; ClashSquad pairs send their winner through.
-      </p>
-      <div className="tw">
-        <table>
-          <thead>
-            <tr>
-              <th>Stage</th>
-              <th>Lane</th>
-              <th>Total</th>
-              <th>Qualified</th>
-              <th>Wild Cards</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.plan.map((p) => {
-              const k = p.key!;
-              const done = doneKeys.has(k);
-              return (
-                <tr key={k}>
-                  <td>
-                    <b>{p.name}</b>
-                    <div className="small muted">
-                      {p.kind === 'cs'
-                        ? `ClashSquad · best of ${p.bestOf ?? 1}`
-                        : p.kind === 'paired'
-                          ? '3 groups, paired lobbies'
-                          : `${p.matches} matches per group`}
-                    </div>
-                  </td>
-                  <td className="small">{LANE[p.path ?? 'main']}</td>
-                  <td>
-                    <input
-                      type="number"
-                      min={2}
-                      style={{ width: 80 }}
-                      disabled={busy || madeKeys.has(k)}
-                      value={counts[k]?.total ?? ''}
-                      onChange={(e) => set(k, 'total', e.target.value)}
-                    />
-                  </td>
-                  <td>
-                    {p.final ? (
-                      'Champion'
-                    ) : p.kind === 'cs' ? (
-                      <span className="small">{Math.floor((counts[k]?.total ?? 0) / 2)} winners</span>
-                    ) : (
-                      <input
-                        type="number"
-                        min={1}
-                        style={{ width: 80 }}
-                        disabled={busy || done}
-                        value={counts[k]?.qualified ?? ''}
-                        onChange={(e) => set(k, 'qualified', e.target.value)}
-                      />
-                    )}
-                  </td>
-                  <td>{p.entry === 'wc' ? `${p.entering} (Wild Card entry)` : p.entry === 'slots' ? 'Registered teams' : p.wcJoin || '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <button className="btn" disabled={busy}>
-        Save numbers
-      </button>
-    </form>
-  );
-}
-
 function StageCard({
   st,
   busy,
@@ -478,7 +259,7 @@ function StageCard({
             ? `${st.groups.length} pair${st.groups.length === 1 ? '' : 's'} · best of ${st.bestOf ?? 1}`
             : st.kind === 'paired'
               ? `${st.groups.filter((g) => g.kind === 'pool').length} groups${st.status !== 'draft' ? ` · ${st.groups.filter((g) => g.kind === 'lobby').length} lobbies` : ''} · ${st.matchesPerGroup} matches per lobby`
-              : `${st.groups.length} groups · ${st.matchesPerGroup} matches each`}
+              : `${st.groups.length} group${st.groups.length === 1 ? '' : 's'} · ${st.matchesPerGroup} matches each`}
           {st.status !== 'draft' ? ` · ${played}/${total} results published` : ''}
         </span>
       </div>

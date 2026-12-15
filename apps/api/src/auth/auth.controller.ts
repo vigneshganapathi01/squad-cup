@@ -95,6 +95,14 @@ export class AuthController {
     return this.auth.teamForgotPassword(b.email);
   }
 
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('staff/forgot-password')
+  @HttpCode(200)
+  staffForgot(@Body(new ZodPipe(forgot)) b: z.infer<typeof forgot>, @Req() req: Request) {
+    return this.auth.staffForgotPassword(b.email, req.ip);
+  }
+
   @Get('me')
   me(@CurrentPrincipal() p: Principal) {
     return this.auth.me(p);
