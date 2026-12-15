@@ -508,4 +508,5 @@ html body .card.lb .res-table tbody.res-grp:not(:first-of-type) tr:first-child t
 .m-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
 .m-shots .cmp-shot .btn{margin-top:6px}
 /* Phones: the whole tournament name fits beside the Staff button */
-@media(max-width:480px){.frame>.top .brand{max-width:calc(100vw - 125px)!important}#brandName{font-size:clamp(11px,3.5vw,16px);letter-spacing:.01em}}
+@media(max-width:760px){.frame>.top .brand{max-width:calc(100vw - 125px)!important;justify-content:flex-start}}
+@media(max-width:480px){#brandName{font-size:clamp(11px,3.5vw,16px);letter-spacing:.01em}}

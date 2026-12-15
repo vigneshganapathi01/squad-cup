@@ -6,7 +6,7 @@ Written 14 Dec 2026, updated 15 Dec 2026.
 
 | | Live (justicearena.org) |
 |---|---|
-| Website + API | Runs commit `8684ab4`, API revision `justice-api-00004-nq9`. Newer work on `nextgen` (WhatsApp, team tools, substitutes, CSV import, better screenshot review, then sponsors, ad uploads, bracket editor in Settings, message templates and staff password reset) is **not deployed**. |
+| Website + API | Runs commit `9dfab86` since 16 Dec 2026 (API revision `justice-api-00010-dag`). The upgrade SQL 2026-12-16 has been run. |
 | Database password | To be changed before the next deploy (section 0). |
 | Database upgrade | The new code needs new tables and columns. **Run the one SQL file before the deploy** (WhatsApp section, step 1): without it, the site can't load the tournament or teams. |
 | Screenshot reading | **On**, through `justice-ocr` (Mumbai), which accepts only the API's key. Not yet tested with a real upload on live. |
