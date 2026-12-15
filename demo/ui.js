@@ -263,57 +263,151 @@
   });
 })();
 
-/* TEMP theme lab (public site only): drag sliders to try accent colours live. Saved in this browser only. */
+/* V2 theme lab (public site only, temporary): recolour the whole site live.
+   Three colour roles (accent, action, win) + the surface tone, presets, native colour pickers, hue sliders,
+   a live preview and "Copy CSS" to make a choice permanent. Saved in this browser only. */
 (function () {
-  var KEY = 'sc-theme-lab', VARS = ['--acc-rgb', '--acc-dk-rgb', '--acc-lt-rgb', '--accent', '--accent-2', '--accent-3', '--accent-ink-soft', '--accent-ink'];
-  var PRESETS = [['Violet', 248, 96, 68], ['Teal', 172, 80, 48], ['Cyan', 195, 95, 55], ['Red', 355, 90, 60], ['Orange', 22, 95, 55], ['Lime', 80, 90, 50]];
-  function hsl(h, s, l) { s /= 100; l /= 100; var k = function (n) { return (n + h / 30) % 12; }, a = s * Math.min(l, 1 - l);
-    var f = function (n) { return Math.round(255 * (l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))))); }; return [f(0), f(8), f(4)]; }
-  function hex(c) { return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
-  function clamp(v) { return Math.max(0, Math.min(100, v)); }
-  function apply(t) {
-    var r = document.documentElement.style;
-    if (!t) { VARS.forEach(function (v) { r.removeProperty(v); }); return; }
-    var m = hsl(t.h, t.s, t.l), dk = hsl(t.h, t.s, clamp(t.l - 14)), lt = hsl(t.h, clamp(t.s + 5), clamp(t.l + 20)), a2 = hsl(t.h, t.s, clamp(t.l + 8)), a3 = hsl(t.h, t.s, clamp(t.l - 9)), soft = hsl(t.h, clamp(t.s + 5), clamp(t.l + 26));
-    var lum = (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255;
-    r.setProperty('--acc-rgb', m.join(',')); r.setProperty('--acc-dk-rgb', dk.join(',')); r.setProperty('--acc-lt-rgb', lt.join(','));
-    r.setProperty('--accent', hex(m)); r.setProperty('--accent-2', hex(a2)); r.setProperty('--accent-3', hex(a3));
-    r.setProperty('--accent-ink-soft', hex(soft)); r.setProperty('--accent-ink', lum > 0.62 ? '#14110a' : '#ffffff');
+  var KEY = 'sc-theme-v2';
+  var DEF = { acc: '#3fc8f4', act: '#ff6a13', win: '#b6ff1a', prz: '#ff6a13', sh: 222, ss: 14, dk: 0 };
+  var PRESETS = [
+    ['Behance', { acc: '#3fc8f4', act: '#ff6a13', win: '#b6ff1a', prz: '#ff6a13', sh: 222, ss: 14, dk: 0 }],
+    ['Violet', { acc: '#8a7bff', act: '#ff6a13', win: '#2fd67b', prz: '#f5b81c', sh: 234, ss: 22, dk: 2 }],
+    ['Crimson', { acc: '#ff4655', act: '#ffb000', win: '#b6ff1a', prz: '#ffb000', sh: 350, ss: 10, dk: 0 }],
+    ['Emerald', { acc: '#2fe39a', act: '#ff6a13', win: '#d4ff3a', prz: '#ff6a13', sh: 168, ss: 14, dk: 0 }],
+    ['Gold', { acc: '#f5b81c', act: '#ff5a2a', win: '#b6ff1a', prz: '#f5b81c', sh: 36, ss: 8, dk: 0 }],
+    ['Ice', { acc: '#9ad8ff', act: '#4e7dff', win: '#6dffb0', prz: '#eaf6ff', sh: 212, ss: 22, dk: 3 }],
+    ['Mono', { acc: '#e6eaf0', act: '#ff6a13', win: '#b6ff1a', prz: '#ffffff', sh: 220, ss: 3, dk: 0 }]
+  ];
+  var ROLES = [['acc', 'Accent', 'menus, glows, tabs, links'], ['act', 'Action', 'buttons, prize pool'], ['win', 'Win', 'results, top score'], ['prz', 'Prize', 'prize pool tile']];
+
+  function rgb(h) { h = h.replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+  function hex(c) { return '#' + c.map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''); }
+  function toHsl(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d) { s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+    return [h, s * 100, l * 100];
   }
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } }
-  var t = load(); apply(t);
+  function fromHsl(h, s, l) {
+    s /= 100; l /= 100; var a = s * Math.min(l, 1 - l);
+    var f = function (n) { var k = (n + h / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1)))); };
+    return [f(0), f(8), f(4)];
+  }
+  function lum(c) { var v = c.map(function (x) { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; }
+  function ink(h) { return lum(rgb(h)) > .42 ? '#0b0d12' : '#ffffff'; }
+  function vars(t) {
+    var o = {};
+    ROLES.forEach(function (r) { var k = r[0]; o['--v2-' + k] = t[k]; o['--v2-' + k + '-rgb'] = rgb(t[k]).join(','); o['--v2-' + k + '-ink'] = ink(t[k]); });
+    o['--v2-sh'] = String(t.sh); o['--v2-ss'] = t.ss + '%'; o['--v2-dk'] = t.dk + '%';
+    return o;
+  }
+  function apply(t) {
+    var st = document.documentElement.style, o = vars(DEF);
+    Object.keys(o).forEach(function (k) { st.removeProperty(k); });
+    if (!t) return;
+    o = vars(t); Object.keys(o).forEach(function (k) { st.setProperty(k, o[k]); });
+  }
+  function load() { try { var t = JSON.parse(localStorage.getItem(KEY)); return t && t.acc ? Object.assign({}, DEF, t) : null; } catch (e) { return null; } }
+  function same(a, b) { return ['acc', 'act', 'win', 'prz', 'sh', 'ss', 'dk'].every(function (k) { return String(a[k]).toLowerCase() === String(b[k]).toLowerCase(); }); }
+
+  var saved = load(); apply(saved);
+
   document.addEventListener('DOMContentLoaded', function () {
-    var cur = t || { h: 248, s: 96, l: 68 };
-    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'tl-btn'; btn.setAttribute('aria-expanded', 'false');
-    btn.innerHTML = '<i></i>Theme';
-    var pan = document.createElement('div'); pan.className = 'tl-pan'; pan.hidden = true;
-    pan.innerHTML = '<div class="tl-h"><b>Theme lab</b><span>temporary · only this browser</span></div>' +
-      '<div class="tl-sw"></div>' +
-      '<label>Hue <output data-o="h"></output><input type="range" min="0" max="360" data-k="h" class="tl-hue"></label>' +
-      '<label>Saturation <output data-o="s"></output><input type="range" min="20" max="100" data-k="s"></label>' +
-      '<label>Lightness <output data-o="l"></output><input type="range" min="35" max="75" data-k="l"></label>' +
-      '<div class="tl-pre"></div>' +
-      '<div class="tl-out"><code></code><button type="button" data-a="copy">Copy</button></div>' +
-      '<div class="tl-act"><button type="button" data-a="reset">Reset to violet</button></div>';
+    var cur = Object.assign({}, saved || DEF);
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'tl-btn'; btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'tl-pan');
+    btn.innerHTML = '<i></i><span>Theme</span>';
+    var pan = document.createElement('div'); pan.className = 'tl-pan v2'; pan.id = 'tl-pan'; pan.hidden = true; pan.setAttribute('role', 'dialog'); pan.setAttribute('aria-label', 'Theme');
+    var h = '<div class="tl-h"><div><b>Theme</b><span>Preview only · saved in this browser</span></div><button type="button" class="tl-x" data-a="close" aria-label="Close">×</button></div>';
+    h += '<div class="tl-lbl">Presets</div><div class="tl-pre"></div>';
+    h += '<div class="tl-lbl">Colours</div>';
+    ROLES.forEach(function (r) {
+      h += '<div class="tl-role" data-role="' + r[0] + '"><label class="tl-pick" title="Pick ' + r[1] + ' colour"><input type="color" data-c="' + r[0] + '" aria-label="' + r[1] + ' colour"><i></i></label>' +
+        '<div class="tl-rm"><div class="tl-rt"><b>' + r[1] + '</b><code data-x="' + r[0] + '"></code></div><small>' + r[2] + '</small>' +
+        '<input type="range" min="0" max="360" class="tl-hue" data-hue="' + r[0] + '" aria-label="' + r[1] + ' hue"></div></div>';
+    });
+    h += '<div class="tl-lbl">Background</div>';
+    h += '<label class="tl-sl">Tint <output data-o="sh"></output><input type="range" min="0" max="360" data-k="sh" class="tl-hue" aria-label="Background tint hue"></label>';
+    h += '<label class="tl-sl">Tint strength <output data-o="ss"></output><input type="range" min="0" max="40" data-k="ss" aria-label="Background tint strength"></label>';
+    h += '<label class="tl-sl">Brightness <output data-o="dk"></output><input type="range" min="-3" max="8" step="0.5" data-k="dk" aria-label="Background brightness"></label>';
+    h += '<div class="tl-lbl">Preview</div><div class="tl-prev"><span class="tl-pv-btn">Join now</span><span class="tl-pv-win">Result published</span><span class="tl-pv-acc">Group A</span><span class="tl-pv-live">Live</span></div>';
+    h += '<div class="tl-act"><button type="button" data-a="reset">Reset</button><button type="button" data-a="copy" class="tl-pri">Copy CSS</button></div>';
+    pan.innerHTML = h;
+
     var pre = pan.querySelector('.tl-pre');
-    PRESETS.forEach(function (p) { var b = document.createElement('button'); b.type = 'button'; b.title = p[0]; b.style.background = hex(hsl(p[1], p[2], p[3])); b.dataset.p = p.slice(1).join(','); pre.appendChild(b); });
+    PRESETS.forEach(function (p) {
+      var t = p[1], b = document.createElement('button'); b.type = 'button'; b.dataset.p = p[0]; b.title = p[0];
+      b.style.setProperty('--pbg', 'hsl(' + t.sh + ' ' + t.ss + '% ' + (10 + t.dk) + '%)');
+      b.innerHTML = '<span class="tl-ps"><i style="background:' + t.acc + '"></i><i style="background:' + t.act + '"></i><i style="background:' + t.win + '"></i></span><em>' + p[0] + '</em>';
+      pre.appendChild(b);
+    });
+
     function sync() {
-      ['h', 's', 'l'].forEach(function (k) { pan.querySelector('[data-k="' + k + '"]').value = cur[k]; pan.querySelector('[data-o="' + k + '"]').textContent = cur[k] + (k === 'h' ? '°' : '%'); });
-      pan.querySelector('.tl-sw').style.background = 'linear-gradient(90deg,' + hex(hsl(cur.h, cur.s, clamp(cur.l - 14))) + ',' + hex(hsl(cur.h, cur.s, cur.l)) + ',' + hex(hsl(cur.h, cur.s, clamp(cur.l + 20))) + ')';
-      pan.querySelector('[data-k="s"]').style.setProperty('--trk', 'linear-gradient(90deg,' + hex(hsl(cur.h, 20, cur.l)) + ',' + hex(hsl(cur.h, 100, cur.l)) + ')');
-      pan.querySelector('[data-k="l"]').style.setProperty('--trk', 'linear-gradient(90deg,' + hex(hsl(cur.h, cur.s, 35)) + ',' + hex(hsl(cur.h, cur.s, 75)) + ')');
-      pan.querySelector('code').textContent = hex(hsl(cur.h, cur.s, cur.l)) + '  ·  rgb ' + hsl(cur.h, cur.s, cur.l).join(',');
+      ROLES.forEach(function (r) {
+        var k = r[0], c = cur[k];
+        pan.querySelector('[data-c="' + k + '"]').value = c;
+        pan.querySelector('[data-c="' + k + '"] + i').style.background = c;
+        pan.querySelector('[data-x="' + k + '"]').textContent = c.toUpperCase();
+        var hs = toHsl(rgb(c)), hue = pan.querySelector('[data-hue="' + k + '"]');
+        if (document.activeElement !== hue) hue.value = Math.round(hs[0]);
+        hue.style.setProperty('--trk', 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(function (x) { return hex(fromHsl(x, Math.max(hs[1], 35), Math.min(Math.max(hs[2], 35), 70))); }).join(',') + ')');
+      });
+      ['sh', 'ss', 'dk'].forEach(function (k) {
+        var inp = pan.querySelector('[data-k="' + k + '"]'); inp.value = cur[k];
+        pan.querySelector('[data-o="' + k + '"]').textContent = k === 'sh' ? Math.round(cur.sh) + '°' : k === 'ss' ? cur.ss + '%' : (cur.dk > 0 ? '+' : '') + cur.dk;
+      });
+      pan.querySelector('[data-k="sh"]').style.setProperty('--trk', 'linear-gradient(90deg,' + [0, 60, 120, 180, 240, 300, 360].map(function (x) { return 'hsl(' + x + ' 45% 30%)'; }).join(',') + ')');
+      pan.querySelector('[data-k="ss"]').style.setProperty('--trk', 'linear-gradient(90deg,hsl(' + cur.sh + ' 0% 16%),hsl(' + cur.sh + ' 40% 22%))');
+      pan.querySelector('[data-k="dk"]').style.setProperty('--trk', 'linear-gradient(90deg,hsl(' + cur.sh + ' ' + cur.ss + '% 3%),hsl(' + cur.sh + ' ' + cur.ss + '% 22%))');
+      [].forEach.call(pre.children, function (b) { var on = same(PRESETS.filter(function (p) { return p[0] === b.dataset.p; })[0][1], cur); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     }
-    function set(save) { apply(cur); sync(); if (save) localStorage.setItem(KEY, JSON.stringify(cur)); }
-    pan.addEventListener('input', function (e) { var k = e.target.dataset.k; if (k) { cur[k] = +e.target.value; set(true); } });
+    var raf;
+    function set() { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { apply(cur); sync(); }); try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {} }
+
+    pan.addEventListener('input', function (e) {
+      var el = e.target, d = el.dataset;
+      if (d.c) cur[d.c] = el.value;
+      else if (d.hue) { var hs = toHsl(rgb(cur[d.hue])); cur[d.hue] = hex(fromHsl(+el.value, Math.max(hs[1], 35), Math.min(Math.max(hs[2], 35), 75))); }
+      else if (d.k) cur[d.k] = +el.value;
+      else return;
+      set();
+    });
     pan.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.p) { var v = b.dataset.p.split(','); cur = { h: +v[0], s: +v[1], l: +v[2] }; set(true); }
-      else if (b.dataset.a === 'reset') { localStorage.removeItem(KEY); cur = { h: 248, s: 96, l: 68 }; apply(null); sync(); }
-      else if (b.dataset.a === 'copy' && navigator.clipboard) { navigator.clipboard.writeText(pan.querySelector('code').textContent); b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1200); }
+      if (b.dataset.p) { cur = Object.assign({}, PRESETS.filter(function (p) { return p[0] === b.dataset.p; })[0][1]); set(); }
+      else if (b.dataset.a === 'reset') { cur = Object.assign({}, DEF); try { localStorage.removeItem(KEY); } catch (e) {} apply(null); sync(); }
+      else if (b.dataset.a === 'close') toggle(false);
+      else if (b.dataset.a === 'copy') {
+        var o = vars(cur), css = ':root{' + Object.keys(o).map(function (k) { return k + ':' + o[k]; }).join(';') + '}';
+        var done = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy CSS'; }, 1400); };
+        if (navigator.clipboard) navigator.clipboard.writeText(css).then(done, function () { window.prompt('Copy this CSS', css); });
+        else window.prompt('Copy this CSS', css);
+      }
     });
-    btn.addEventListener('click', function () { pan.hidden = !pan.hidden; btn.setAttribute('aria-expanded', String(!pan.hidden)); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pan.hidden) { pan.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+    function toggle(open) { pan.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) { sync(); pan.querySelector('.tl-pre button').focus(); } else btn.focus(); }
+    btn.addEventListener('click', function () { toggle(pan.hidden); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pan.hidden) toggle(false); });
+    document.addEventListener('pointerdown', function (e) { if (!pan.hidden && !pan.contains(e.target) && !btn.contains(e.target)) toggle(false); });
     document.body.appendChild(btn); document.body.appendChild(pan); sync();
+  });
+})();
+
+/* UI only: match cards show 4 team logos and a correct "+N" for the rest. */
+(function () {
+  var KEEP = 4;
+  function trim() {
+    document.querySelectorAll('#app .mcard .avs:not([data-trim])').forEach(function (box) {
+      var avs = box.querySelectorAll(':scope > .av'), more = box.querySelector(':scope > .small, :scope > em');
+      var extra = more ? parseInt(more.textContent.replace(/\D/g, ''), 10) || 0 : 0, total = avs.length + extra;
+      box.setAttribute('data-trim', '');
+      if (avs.length <= KEEP) return;
+      for (var i = KEEP; i < avs.length; i++) avs[i].hidden = true;
+      if (!more) { more = document.createElement('span'); more.className = 'small muted'; box.appendChild(more); }
+      more.textContent = '+' + (total - KEEP);
+      box.setAttribute('aria-label', total + ' teams');
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app');
+    if (app) new MutationObserver(trim).observe(app, { childList: true, subtree: true });
+    trim();
   });
 })();

@@ -1,0 +1,433 @@
+/* =====================================================================================================
+   V2 THEME (Dec 2026) — Behance "Esports Analytics" palette on the V1 layout.
+   Near-black surfaces, cyan accent, orange for actions, lime for wins.
+   Loaded after app.css; every rule is scoped to html.v2 so removing that class (or this file) gives V1.
+   All colours come from the --v2-* variables below; the theme lab in ui.js rewrites them live.
+   ===================================================================================================== */
+:root{
+  /* roles */
+  --v2-acc:#3fc8f4;--v2-acc-rgb:63,200,244;--v2-acc-ink:#03141b;
+  --v2-act:#ff6a13;--v2-act-rgb:255,106,19;--v2-act-ink:#ffffff;
+  --v2-win:#b6ff1a;--v2-win-rgb:182,255,26;--v2-win-ink:#0e1600;
+  --v2-loss:#ff3b47;--v2-loss-rgb:255,59,71;
+  /* surface tone: hue, saturation, brightness offset */
+  --v2-sh:222;--v2-ss:14%;--v2-dk:0%;
+}
+html.v2{
+  --v2-bg:hsl(var(--v2-sh) var(--v2-ss) calc(4.5% + var(--v2-dk)));
+  --v2-bg2:hsl(var(--v2-sh) var(--v2-ss) calc(7% + var(--v2-dk)));
+  --v2-s0:hsl(var(--v2-sh) var(--v2-ss) calc(8% + var(--v2-dk)));
+  --v2-s1:hsl(var(--v2-sh) var(--v2-ss) calc(10.5% + var(--v2-dk)));
+  --v2-s2:hsl(var(--v2-sh) var(--v2-ss) calc(14% + var(--v2-dk)));
+  --v2-s3:hsl(var(--v2-sh) var(--v2-ss) calc(17.5% + var(--v2-dk)));
+  --v2-line:rgba(255,255,255,.07);--v2-line2:rgba(255,255,255,.12);
+  --v2-ink:#eef1f6;--v2-ink2:#b9bfcc;--v2-mute:#7c8394;
+
+  /* feed the V1 variable system so every older rule follows the V2 roles */
+  --acc-rgb:var(--v2-acc-rgb);--accent:var(--v2-acc);--accent-2:color-mix(in srgb,var(--v2-acc) 80%,#fff);--accent-3:color-mix(in srgb,var(--v2-acc) 75%,#000);
+  --acc-dk-rgb:var(--v2-acc-rgb);--acc-lt-rgb:var(--v2-acc-rgb);--accent-ink-soft:color-mix(in srgb,var(--v2-acc) 55%,#fff);--accent-ink:var(--v2-acc-ink);
+  --violet:var(--v2-acc);--blue:var(--v2-acc);--green:var(--v2-win);--red:var(--v2-loss);--ff-red:var(--v2-loss);
+  --bg:var(--v2-bg);--panel:var(--v2-s1);--panel2:var(--v2-s2);--line:var(--v2-line2);--ink:var(--v2-ink);--ink2:var(--v2-ink2);--muted:var(--v2-mute);
+  --be-card:linear-gradient(180deg,var(--v2-s1) 0%,var(--v2-s0) 100%);--be-head:var(--v2-s2);--be-line:var(--v2-line);--be-row:var(--v2-s1);--be-row-h:var(--v2-s2);
+  --be-glow:radial-gradient(280px 130px at 0 0,rgba(var(--v2-acc-rgb),.13),transparent 70%);
+  --glass:var(--v2-s1);--gline:var(--v2-line)}
+
+/* ---------- page, stage art, frame ---------- */
+html.v2 body{background:var(--v2-bg)!important;color:var(--v2-ink)}
+html.v2 body .stage-art{background-image:linear-gradient(180deg,rgba(0,0,0,0) 0%,var(--v2-bg) 92%),url(art/ff-hero.webp)!important;
+  background-size:100% 100%,cover!important;background-position:0 0,center 20%!important;opacity:.38!important;filter:grayscale(.35)}
+html.v2 body .frame{border-color:var(--v2-line)!important;box-shadow:0 30px 80px rgba(0,0,0,.6)!important}
+html.v2 body .frame:before{background:radial-gradient(900px 420px at 8% 0,rgba(var(--v2-acc-rgb),.10),transparent 60%),var(--be-hex),linear-gradient(180deg,var(--v2-bg2),var(--v2-bg) 70%)!important;
+  background-size:auto,28px 48px,auto!important;-webkit-mask-image:none!important;mask-image:none!important}
+
+/* ---------- top bar ---------- */
+html.v2 body .frame>.top{background:radial-gradient(460px 170px at 0 0,rgba(var(--v2-acc-rgb),.30),rgba(var(--v2-acc-rgb),.05) 55%,transparent 75%),var(--v2-s0)!important;
+  border-bottom:1px solid var(--v2-line)!important}
+@media(min-width:701px){html.v2 body .frame>.top .staff:not(.ghost),html.v2 body .top a.staff{background:var(--v2-act)!important;color:var(--v2-act-ink)!important;border:0!important;
+  box-shadow:0 6px 18px -6px rgba(var(--v2-act-rgb),.7)!important}}
+
+/* ---------- side menu (public rail + staff side): one accent for every item ---------- */
+html.v2 body .rail a[data-r],html.v2 body .rail .rail-more{--rc:var(--v2-acc);--rsw:linear-gradient(90deg,rgba(var(--v2-acc-rgb),.06),rgba(var(--v2-acc-rgb),.30));--mc:var(--v2-acc)}
+html.v2 body .frame>.rail{background:var(--v2-s0)!important;border-right:1px solid var(--v2-line)}
+html.v2 body.is-admin .side a,html.v2 body.is-admin .side a[href]{--rc:var(--v2-acc);--rgb:var(--v2-acc-rgb)}
+html.v2 body.is-admin .side{background:radial-gradient(260px 160px at 0 0,rgba(var(--v2-acc-rgb),.18),transparent 70%),var(--v2-s1)!important;border:1px solid var(--v2-line)!important}
+html.v2 body.is-admin .side .badge,html.v2 body.is-admin .side a .count{background:var(--v2-act)!important;color:#fff!important}
+
+/* ---------- hero ---------- */
+html.v2 body #app .th{background-image:radial-gradient(520px 220px at 0 0,rgba(var(--v2-acc-rgb),.28),rgba(var(--v2-acc-rgb),.05) 55%,transparent 75%),
+  radial-gradient(420px 180px at 100% 100%,rgba(var(--v2-act-rgb),.10),transparent 70%),var(--be-hex),linear-gradient(180deg,var(--v2-s1),var(--v2-s0))!important;
+  background-size:auto,auto,28px 48px,auto!important;box-shadow:inset 1px 1px 0 rgba(var(--v2-acc-rgb),.40),inset 0 0 0 1px var(--v2-line)!important}
+html.v2 body #app .th-title h1{color:#fff!important}
+html.v2 body #app .th-logo{box-shadow:0 0 0 2px rgba(var(--v2-acc-rgb),.55),0 0 26px rgba(var(--v2-acc-rgb),.25)!important}
+/* stat tiles: dark tiles, accent icon; prize tile is the orange "selected" block from the shots */
+html.v2 body #app .th-stats>div:not(.th-cd){background:var(--v2-s2)!important;border:1px solid var(--v2-line)!important}
+html.v2 body #app .th-stats>div:first-child{background:linear-gradient(100deg,color-mix(in srgb,var(--v2-act) 85%,#000),var(--v2-act) 45%,color-mix(in srgb,var(--v2-act) 75%,#ffd2a8))!important;border:0!important}
+html.v2 body #app .th-stats>div:first-child *{color:#fff!important}
+html.v2 body #app .th-stats>div:first-child svg{fill:#fff!important}
+html.v2 body #app .th-stats>div:not(:first-child) svg{fill:var(--v2-acc)!important;color:var(--v2-acc)!important}
+html.v2 body #app .prize{background:linear-gradient(100deg,color-mix(in srgb,var(--v2-act) 85%,#000),var(--v2-act) 45%,color-mix(in srgb,var(--v2-act) 75%,#ffd2a8))!important;color:#fff!important;-webkit-text-fill-color:#fff}
+
+/* ---------- section titles ---------- */
+html.v2 body #app h2{color:#fff!important}
+html.v2 body #app h2::before{background:var(--v2-acc)!important;box-shadow:0 0 10px rgba(var(--v2-acc-rgb),.6)}
+
+/* ---------- cards ---------- */
+html.v2 body #app :is(.card,.groupcard,.kcard,.mcard:not(.is-live),.prize-card,.ov-card,.rm-card){border-color:var(--v2-line)!important}
+html.v2 body #app :is(.card,.groupcard) h3::before,html.v2 body #app .card>.row.between:first-child h3::before{background:var(--v2-acc)!important;box-shadow:0 0 8px rgba(var(--v2-acc-rgb),.7)}
+html.v2 body #app .mcard.is-live{box-shadow:inset 0 0 0 1px rgba(var(--v2-loss-rgb),.45),0 18px 40px -20px rgba(var(--v2-loss-rgb),.6)!important}
+
+/* ---------- buttons: orange = action, ghost = dark plate with accent edge ---------- */
+html.v2 body .btn:not(.ghost){--bb:var(--v2-act);color:var(--v2-act-ink)!important}
+html.v2 body .btn:not(.ghost):hover{box-shadow:0 8px 22px -8px rgba(var(--v2-act-rgb),.8),inset 0 -2px 0 rgba(0,0,0,.25)!important}
+html.v2 body .btn.green:not(.ghost){--bb:var(--v2-win);color:var(--v2-win-ink)!important}
+html.v2 body .btn.red:not(.ghost){--bb:var(--v2-loss);color:#fff!important}
+html.v2 body .btn.ghost{--gc:var(--v2-acc)}
+
+/* ---------- chips / badges ---------- */
+html.v2 body #app .badge.b-ok{background:rgba(var(--v2-win-rgb),.14)!important;color:var(--v2-win)!important;border-color:transparent!important}
+html.v2 body #app .badge.b-bad{background:rgba(var(--v2-loss-rgb),.16)!important;color:color-mix(in srgb,var(--v2-loss) 70%,#fff)!important;border-color:transparent!important}
+html.v2 body #app .badge.b-wc{background:rgba(var(--v2-acc-rgb),.12)!important;color:var(--v2-acc)!important;border-color:rgba(var(--v2-acc-rgb),.35)!important}
+html.v2 body #app .badge:not(.b-ok):not(.b-bad):not(.b-wc){background:rgba(255,255,255,.07)!important;color:var(--v2-ink2)!important;border-color:transparent!important}
+
+/* ---------- tabs ---------- */
+html.v2 body #app :is(.tabs,.ptabs) a.on,html.v2 body #app :is(.tabs,.ptabs) a[aria-current]{color:#fff!important}
+html.v2 body #app .ptabs{background:var(--v2-s1)!important;border:1px solid var(--v2-line)!important}
+html.v2 body #app .seg a.on,html.v2 body #app .seg button.on{background:var(--v2-acc)!important;color:var(--v2-acc-ink)!important}
+
+/* ---------- tables: wins in lime ---------- */
+html.v2 body #app .tw thead th{color:var(--v2-mute)!important}
+html.v2 body #app .tw tbody tr.q>td{background-color:color-mix(in srgb,var(--v2-s1) 88%,var(--v2-acc))}
+html.v2 body #app .tw tbody tr:hover>td{background-color:var(--v2-s3)!important;border-color:rgba(var(--v2-acc-rgb),.25)!important}
+html.v2 body #app .card.lb tbody tr:first-child td.pts{color:var(--v2-win)!important}
+
+/* ---------- form fields ---------- */
+html.v2 body :is(input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea){background-color:var(--v2-s0)!important;border-color:var(--v2-line2)!important;color:var(--v2-ink)!important}
+html.v2 body :is(input,select,textarea):focus{border-color:var(--v2-acc)!important;box-shadow:0 0 0 3px rgba(var(--v2-acc-rgb),.18)!important;outline:0}
+
+/* ---------- links ---------- */
+html.v2 body #app a:not(.btn):not([class]):not(:has(*)){color:var(--v2-acc)}
+
+/* ---------- phone ---------- */
+@media(max-width:700px){
+  html.v2 body .frame>.rail{background:color-mix(in srgb,var(--v2-bg) 92%,transparent)!important;border-top:1px solid var(--v2-line)!important;border-right:0}
+  html.v2 body .m-sheet{background:linear-gradient(160deg,var(--v2-s2),var(--v2-s1))!important;border:1px solid var(--v2-line)!important}
+  html.v2 body .m-sheet a{background:rgba(255,255,255,.04)!important}
+  html.v2 body #app .tabs a.on{background:var(--v2-acc)!important;color:var(--v2-acc-ink)!important}
+}
+
+/* ---------- staff dashboard ---------- */
+html.v2 body.is-admin #app .dash-head{background-image:var(--be-hex),radial-gradient(60% 130% at 40% 50%,rgba(var(--v2-act-rgb),.16),transparent 70%),linear-gradient(90deg,var(--v2-s1),var(--v2-s2) 50%,var(--v2-s1))!important}
+html.v2 body.is-admin .kgrid>.kcard{background:radial-gradient(120% 90% at 0 0,rgba(var(--acc-rgb),.14),transparent 55%),var(--be-card)!important}
+
+/* ---------- V2 theme lab (temporary, public site only) ---------- */
+html.v2 .tl-btn{background:var(--v2-s2)!important;color:var(--v2-ink)!important;box-shadow:0 10px 26px rgba(0,0,0,.5),inset 0 0 0 1px var(--v2-line2)!important}
+html.v2 .tl-btn i{background:conic-gradient(from 200deg,var(--v2-acc) 0 33%,var(--v2-act) 0 66%,var(--v2-win) 0)!important;box-shadow:0 0 0 2px var(--v2-s2),0 0 0 3px rgba(255,255,255,.25)!important}
+html.v2 .tl-btn:hover,html.v2 .tl-btn[aria-expanded="true"]{background:var(--v2-s3)!important}
+html.v2 .tl-pan.v2{width:320px;max-height:calc(100vh - 140px);overflow:auto;scrollbar-width:thin;padding:16px 16px 14px;background:linear-gradient(180deg,var(--v2-s2),var(--v2-s1))!important;
+  box-shadow:0 24px 60px rgba(0,0,0,.6),inset 0 0 0 1px var(--v2-line2)!important;color:var(--v2-ink)}
+.tl-pan.v2 .tl-h{flex-direction:row;align-items:flex-start;justify-content:space-between;margin-bottom:4px}
+.tl-pan.v2 .tl-h>div{display:flex;flex-direction:column;gap:3px}
+.tl-pan.v2 .tl-x{width:28px;height:28px;border:0;background:rgba(255,255,255,.06);color:var(--v2-ink2);font-size:18px;line-height:1;cursor:pointer}
+.tl-pan.v2 .tl-x:hover{background:rgba(255,255,255,.12);color:#fff}
+.tl-pan.v2 .tl-lbl{margin:14px 0 8px;font:500 10.5px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--v2-mute);display:flex;align-items:center;gap:8px}
+.tl-pan.v2 .tl-lbl::before{content:"";width:6px;height:6px;background:var(--v2-acc)}
+/* presets */
+.tl-pan.v2 .tl-pre{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0}
+.tl-pan.v2 .tl-pre button{width:auto;height:auto;border-radius:0;display:flex;flex-direction:column;gap:6px;padding:7px 6px 6px;background:var(--pbg);box-shadow:inset 0 0 0 1px var(--v2-line2);cursor:pointer;transform:none}
+.tl-pan.v2 .tl-pre button:hover{box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.tl-pan.v2 .tl-pre button.on{box-shadow:inset 0 0 0 2px var(--v2-acc),0 0 14px -2px rgba(var(--v2-acc-rgb),.6)}
+.tl-pan.v2 .tl-ps{display:flex;height:14px}.tl-pan.v2 .tl-ps i{flex:1}.tl-pan.v2 .tl-ps i:first-child{flex:2}
+.tl-pan.v2 .tl-pre em{font:500 10px var(--display);font-style:normal;letter-spacing:.06em;text-transform:uppercase;color:#e6e8ee;text-align:left}
+/* colour roles */
+.tl-pan.v2 .tl-role{display:flex;gap:12px;align-items:center;padding:10px;margin-bottom:6px;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 1px var(--v2-line)}
+.tl-pan.v2 label.tl-pick{display:block;position:relative;flex:none;width:40px;height:40px;margin:0;cursor:pointer}
+.tl-pan.v2 .tl-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.tl-pan.v2 .tl-pick i{position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,.25),0 4px 12px rgba(0,0,0,.4);pointer-events:none}
+.tl-pan.v2 .tl-pick:hover i{box-shadow:inset 0 0 0 2px #fff,0 4px 12px rgba(0,0,0,.4)}
+.tl-pan.v2 .tl-pick:focus-within i{box-shadow:inset 0 0 0 2px #fff,0 0 0 3px rgba(255,255,255,.35)}
+.tl-pan.v2 .tl-rm{flex:1;min-width:0}
+.tl-pan.v2 .tl-rt{display:flex;justify-content:space-between;align-items:baseline}
+.tl-pan.v2 .tl-rt b{font:500 12px var(--display);letter-spacing:.1em;text-transform:uppercase}
+.tl-pan.v2 .tl-rt code{font:500 11px var(--num);color:var(--v2-ink2)}
+.tl-pan.v2 .tl-rm small{display:block;font-size:11px;color:var(--v2-mute);margin:1px 0 7px}
+.tl-pan.v2 input[type=range]{height:10px!important;margin-top:0}
+/* background sliders */
+.tl-pan.v2 label.tl-sl{display:block;margin:0 0 12px;font:500 11px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--v2-ink2)}
+.tl-pan.v2 label.tl-sl input{margin-top:7px}
+/* preview */
+.tl-pan.v2 .tl-prev{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;background:var(--v2-bg);box-shadow:inset 0 0 0 1px var(--v2-line)}
+.tl-pan.v2 .tl-prev span{font:500 10.5px var(--display);letter-spacing:.08em;text-transform:uppercase;padding:6px 10px}
+.tl-pan.v2 .tl-pv-btn{background:var(--v2-act);color:var(--v2-act-ink);clip-path:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px)}
+.tl-pan.v2 .tl-pv-win{background:rgba(var(--v2-win-rgb),.14);color:var(--v2-win)}
+.tl-pan.v2 .tl-pv-acc{color:var(--v2-acc);box-shadow:inset 0 -2px 0 var(--v2-acc)}
+.tl-pan.v2 .tl-pv-live{background:rgba(var(--v2-loss-rgb),.16);color:color-mix(in srgb,var(--v2-loss) 70%,#fff)}
+.tl-pan.v2 .tl-act{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+.tl-pan.v2 .tl-act button{padding:9px 14px}
+.tl-pan.v2 .tl-act .tl-pri{background:var(--v2-act)!important;color:var(--v2-act-ink)!important}
+@media(max-width:700px){html.v2 .tl-pan.v2{width:auto;max-height:calc(100vh - 220px)}}
+@media (prefers-reduced-motion: reduce){.tl-pan.v2 *{transition:none!important}}
+
+/* ---------- group team rows: flat Behance list bars ---------- */
+html.v2 body #app .groupcard ol{padding:12px 14px 14px!important}
+html.v2 body #app .groupcard li{display:flex!important;align-items:center;min-height:44px;margin:0 0 6px!important;padding:8px 12px 8px 10px!important;
+  background:var(--v2-s2)!important;border-radius:3px;box-shadow:inset 0 0 0 1px var(--v2-line);transition:background .2s,box-shadow .2s,transform .2s var(--ease-out)}
+html.v2 body #app .groupcard li:last-child{margin-bottom:0!important}
+html.v2 body #app .groupcard li:hover{background:var(--v2-s3)!important;box-shadow:inset 3px 0 0 var(--v2-acc),inset 0 0 0 1px rgba(var(--v2-acc-rgb),.22);transform:translateX(2px)}
+/* drop the V1 chamfered plate, outline and stripes */
+html.v2 body #app .groupcard li .av::before,html.v2 body #app .groupcard li .av::after{display:none!important}
+/* rank: plain number */
+html.v2 body #app .groupcard li::before{width:auto!important;min-width:22px;height:auto!important;margin-right:10px!important;padding:0!important;background:none!important;box-shadow:none!important;border:0!important;
+  clip-path:none!important;color:var(--v2-mute)!important;font:500 12px var(--num)!important;letter-spacing:.04em;text-align:left}
+html.v2 body #app .groupcard li:hover::before{color:var(--v2-acc)!important}
+/* logo: small rounded square */
+html.v2 body #app .groupcard li span.av{width:28px!important;height:28px!important;border-radius:6px!important;clip-path:none!important;flex:none;
+  display:grid!important;place-items:center;box-shadow:none!important;animation:none!important}
+html.v2 body #app .groupcard li span.av.av-letter{background-image:none!important}
+html.v2 body #app .groupcard li span.av.av-ic{background:var(--v2-s0)!important;box-shadow:inset 0 0 0 1px var(--v2-line2)!important}
+html.v2 body #app .groupcard li span.av.av-ic svg{width:18px!important;height:18px!important}
+/* name + WC tag */
+html.v2 body #app .groupcard li .tn{display:flex!important;align-items:center;gap:12px!important;flex:1;min-width:0}
+html.v2 body #app .groupcard li .tn>span:not(.av):not(.badge){font:500 12.5px/1.2 var(--display)!important;text-transform:uppercase;letter-spacing:.06em;color:var(--v2-ink)!important;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+html.v2 body #app .groupcard li .tn .b-wc{margin-left:auto!important;padding:3px 7px!important;border-radius:3px!important;font-size:10px!important;letter-spacing:.1em!important;
+  background:rgba(var(--v2-acc-rgb),.12)!important;color:var(--v2-acc)!important;border:0!important;clip-path:none!important}
+html.v2 body #app .groupcard li .tn .b-wc::after{display:none!important}
+/* hero CTA follows the action colour; prize tile text follows the action ink */
+html.v2 body #app .th .btn:not(.ghost),html.v2 body #app a.btn:not(.ghost){background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,0) 48%),var(--v2-act)!important;color:var(--v2-act-ink)!important}
+html.v2 body #app .th-stats>div:first-child *,html.v2 body #app .prize{color:var(--v2-act-ink)!important;-webkit-text-fill-color:var(--v2-act-ink)}
+html.v2 body #app .th-stats>div:first-child svg{fill:var(--v2-act-ink)!important}
+/* phone: staff icon keeps its icon look; orange fill only on desktop */
+@media(max-width:700px){
+  /* schedule cards */
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody tr{--cb:var(--v2-s2)!important}
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody tr.m-live{--cb:color-mix(in srgb,var(--v2-s2) 80%,var(--v2-loss))!important}
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody a:not(.btn),html.v2[data-mr="schedule"] body #app .page-body .tw tbody .btn.ghost{color:var(--v2-acc)!important}
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody .badge.b-ok{background:rgba(var(--v2-win-rgb),.14)!important;color:var(--v2-win)!important}
+  html.v2 body #app .m-newday,html.v2 body #app tr.m-newday::before{border-color:var(--v2-acc)!important}
+}
+/* phone standings: rank tabs follow the accent */
+@media(max-width:700px){
+  html.v2 body #app table.m-std td.rk{background:var(--v2-s3)!important}
+  html.v2 body #app table.m-std tbody tr.q td.rk,html.v2 body #app table.m-std tbody tr:nth-child(n+2):nth-child(-n+3) td.rk{background:rgba(var(--v2-acc-rgb),.38)!important}
+  html.v2 body #app table.m-std tbody tr:nth-child(1) td.rk{background:rgba(245,184,28,.5)!important}
+}
+
+/* ---------- standings table (desktop): flat Behance list rows ---------- */
+@media(min-width:701px){
+  html.v2 body #app .card.lb .tw table{border-spacing:0 5px!important}
+  html.v2 body #app .card.lb thead th{font:500 10.5px var(--display)!important;letter-spacing:.14em!important;text-transform:uppercase;color:var(--v2-mute)!important;padding-bottom:4px!important}
+  html.v2 body #app .card.lb tbody td{height:48px!important;background:var(--v2-s2)!important;background-image:none!important;border-top:1px solid var(--v2-line)!important;border-bottom:1px solid var(--v2-line)!important;
+    box-shadow:none!important;transition:background-color .2s}
+  html.v2 body #app .card.lb tbody td:first-child{border-left:1px solid var(--v2-line)!important;border-radius:3px 0 0 3px}
+  html.v2 body #app .card.lb tbody td:last-child{border-right:1px solid var(--v2-line)!important;border-radius:0 3px 3px 0}
+  html.v2 body #app .card.lb tbody tr{transform:none!important;filter:none!important}
+  html.v2 body #app .card.lb tbody tr:hover>td{background:var(--v2-s3)!important}
+  /* rank: plain number, no slanted tab */
+  html.v2 body #app .card.lb td.rk{width:56px;text-align:center;color:var(--v2-mute)!important;font:500 14px var(--num)!important;clip-path:none!important}
+  html.v2 body #app .card.lb td.rk::before,html.v2 body #app .card.lb td.rk::after{display:none!important}
+  /* qualifying rows: cyan edge + cyan rank */
+  html.v2 body #app .card.lb tbody tr.q>td:first-child{box-shadow:inset 3px 0 0 var(--v2-acc)!important;color:var(--v2-acc)!important}
+  html.v2 body #app .card.lb tbody tr.q>td{background:color-mix(in srgb,var(--v2-s2) 90%,var(--v2-acc))!important}
+  html.v2 body #app .card.lb tbody tr.q:hover>td{background:color-mix(in srgb,var(--v2-s3) 88%,var(--v2-acc))!important}
+  /* leader: gold edge + gold rank, total in lime */
+  html.v2 body #app .card.lb tbody tr:first-child>td:first-child{box-shadow:inset 3px 0 0 #f5b81c!important;color:#f5b81c!important}
+  html.v2 body #app .card.lb tbody tr:first-child td.pts{color:var(--v2-win)!important}
+  /* numbers */
+  html.v2 body #app .card.lb tbody td{font-family:var(--num);color:var(--v2-ink2)}
+  html.v2 body #app .card.lb tbody td.pts{font:500 16px var(--num)!important;color:#fff!important}
+  html.v2 body #app .card.lb .lb-caret{color:var(--v2-mute)!important}
+  /* team cell */
+  html.v2 body #app .card.lb tbody td:nth-child(2) .tn>span:not(.av):not(.badge):not([class*="fx"]){color:#fff}
+  html.v2 body #app .card.lb tbody td .av{border-radius:6px!important;clip-path:none!important}
+}
+@media(min-width:701px){
+  html.v2 body #app .card.lb tbody td{clip-path:none!important}
+  html.v2 body #app .card.lb tbody td.pts b{color:inherit!important;-webkit-text-fill-color:currentColor!important;background:none!important;font-weight:500!important}
+}
+
+/* =====================================================================
+   V2 round 3: no cut edges (except the left menu), prize role, ad width,
+   square logo stack, vertical bracket tabs
+   ===================================================================== */
+:root{--v2-prz:#ff6a13;--v2-prz-rgb:255,106,19;--v2-prz-ink:#ffffff}
+
+/* 1. no chamfered / cut edges anywhere except the left menu (public rail + staff side) */
+html.v2 body #app *:not(.side):not(.side *),html.v2 body #app *:not(.side):not(.side *)::before,html.v2 body #app *:not(.side):not(.side *)::after,
+html.v2 body .top *,html.v2 body .top::before,html.v2 body .top::after,html.v2 .tl-btn,html.v2 .tl-pan,html.v2 .tl-pan *{clip-path:none!important}
+/* soft corners instead */
+html.v2 body #app :is(.card,.groupcard,.mcard,.kcard,.ov-card,.prize-card,.rm-card,.th,.th-stats>div,.ptabs,.dash-head,.alert,.nextstep){border-radius:8px!important}
+html.v2 body :is(.btn,.top a.staff,.tl-btn){border-radius:4px!important}
+html.v2 body #app :is(.badge,.chip,.tabs a,.seg,.seg a,.seg button,input,select,textarea){border-radius:4px}
+html.v2 .tl-pan.v2{border-radius:10px}
+/* phone schedule cards drew their cut corners with gradients: plain fill */
+@media(max-width:700px){
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody tr{background:var(--cb)!important;border-radius:8px}
+  html.v2[data-mr="schedule"] body #app .page-body .tw tbody tr.m-live{box-shadow:inset 3px 0 0 var(--v2-loss)!important}
+  html.v2 body #app .tabs a{border-radius:4px!important}
+}
+
+/* 2. prize tile has its own colour role (theme lab: Prize) */
+html.v2 body #app .th-stats>div:first-child,html.v2 body #app .prize{background:linear-gradient(100deg,color-mix(in srgb,var(--v2-prz) 82%,#000),var(--v2-prz) 50%,color-mix(in srgb,var(--v2-prz) 80%,#fff))!important}
+html.v2 body #app .th-stats>div:first-child *,html.v2 body #app .prize{color:var(--v2-prz-ink)!important;-webkit-text-fill-color:var(--v2-prz-ink)}
+html.v2 body #app .th-stats>div:first-child svg{fill:var(--v2-prz-ink)!important}
+html.v2 body #app .th-stats>div:first-child [class*="ic"],html.v2 body #app .th-stats>div:first-child i{background-color:color-mix(in srgb,var(--v2-prz-ink) 16%,transparent)!important}
+
+/* 3. ad banner: full content width (V1 capped it at 300px high = 900px wide), same 3:1 frame */
+html.v2 body #app section.ads{width:100%!important;max-width:none!important;max-height:none!important;aspect-ratio:3/1;border-radius:8px}
+
+/* 4. team logo stack: rounded squares, slight overlap (matches the group rows) */
+html.v2 body #app :is(.avs,.th-avs)>.av{border-radius:6px!important;margin-left:-5px!important;background:var(--v2-s0)!important;
+  box-shadow:0 0 0 2px var(--v2-s1),inset 0 0 0 1px var(--v2-line2)!important}
+html.v2 body #app :is(.avs,.th-avs)>.av.av-letter{background:var(--tc)!important;box-shadow:0 0 0 2px var(--v2-s1)!important}
+html.v2 body #app :is(.avs,.th-avs)>.av.av-letter b{color:#fff!important}
+html.v2 body #app :is(.avs,.th-avs)>:is(.small,em){border-radius:6px!important;margin-left:-5px!important;background:var(--v2-s3)!important;box-shadow:0 0 0 2px var(--v2-s1)!important;color:var(--v2-ink2)!important}
+html.v2 body #app .mcard.is-live .avs>.av{box-shadow:0 0 0 2px rgba(0,0,0,.55)!important}
+
+/* 5. bracket tabs: horizontal tab bar (title + sub line), search on the right */
+html.v2 body #app .ph-bar{align-items:stretch!important;gap:12px!important;padding:0!important;background:none!important;border:0!important;margin-bottom:16px!important}
+html.v2 body #app .ph-tabs{display:flex!important;flex-direction:row!important;gap:0!important;padding:0 4px!important;overflow-x:auto;scrollbar-width:none;
+  background:var(--v2-s1)!important;border:1px solid var(--v2-line)!important;border-radius:8px}
+html.v2 body #app .ph-tabs::-webkit-scrollbar{display:none}
+html.v2 body #app .ph-tabs a{position:relative;flex:none!important;display:flex!important;flex-direction:column;justify-content:center;gap:3px;padding:12px 18px!important;
+  background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;transition:background .2s}
+html.v2 body #app .ph-tabs a+a::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:var(--v2-line2)}
+html.v2 body #app .ph-tabs a::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:transparent;transition:background .2s}
+html.v2 body #app .ph-tabs a b{font:500 13px var(--display)!important;letter-spacing:.04em;color:var(--v2-ink2)!important;display:flex;align-items:center;gap:6px;white-space:nowrap}
+html.v2 body #app .ph-tabs a span{font-size:11px!important;color:var(--v2-mute)!important;white-space:nowrap}
+html.v2 body #app .ph-tabs a:hover{background:rgba(255,255,255,.03)!important}
+html.v2 body #app .ph-tabs a:hover b{color:#fff!important}
+html.v2 body #app .ph-tabs a.on{background:linear-gradient(180deg,transparent 40%,rgba(var(--v2-acc-rgb),.10))!important}
+html.v2 body #app .ph-tabs a.on b{color:#fff!important}
+html.v2 body #app .ph-tabs a.on::after{background:var(--v2-acc);box-shadow:0 0 10px rgba(var(--v2-acc-rgb),.8)}
+html.v2 body #app .ph-bar .ph-search{flex:none}
+html.v2 body #app .ph-bar .ph-search input{height:100%;min-height:44px}
+}
+
+/* team logo stack: filled team-colour circles with the logo centred */
+html.v2 body #app :is(.avs,.th-avs)>.av,html.v2 body #app :is(.avs,.th-avs)>.av.av-letter{border-radius:50%!important;margin-left:-7px!important;overflow:hidden;
+  background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--tc,#3fc8f4) 70%,#fff) 0,var(--tc,#3fc8f4) 45%,color-mix(in srgb,var(--tc,#3fc8f4) 60%,#000) 100%)!important;
+  box-shadow:0 0 0 2px var(--v2-s1),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.25)!important;display:grid!important;place-items:center}
+html.v2 body #app :is(.avs,.th-avs)>.av svg{width:62%!important;height:62%!important;color:#fff!important;fill:#fff!important;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+html.v2 body #app :is(.avs,.th-avs)>.av.av-letter b{color:#fff!important;font-size:12px!important;text-shadow:0 1px 1px rgba(0,0,0,.45);transform:none!important}
+html.v2 body #app :is(.avs,.th-avs)>.av:hover{transform:translateY(-3px) scale(1.08);z-index:2;box-shadow:0 0 0 2px var(--v2-s1),0 6px 14px -4px var(--tc),inset 0 1px 0 rgba(255,255,255,.35)!important}
+html.v2 body #app :is(.avs,.th-avs)>:is(.small,em){border-radius:14px!important;margin-left:-7px!important}
+html.v2 body #app .mcard.is-live .avs>.av{box-shadow:0 0 0 2px rgba(10,12,16,.85),inset 0 1px 0 rgba(255,255,255,.35)!important}
+html.v2 body #app :is(.avs,.th-avs)>.av,html.v2 body #app :is(.avs,.th-avs)>.av.av-letter{width:32px!important;height:32px!important;margin-left:-4px!important}
+html.v2 body #app :is(.avs,.th-avs)>.av svg{filter:brightness(0) invert(1) drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+html.v2 body #app :is(.avs,.th-avs)>.av.av-letter b{font-size:14px!important}
+html.v2 body #app :is(.avs,.th-avs)>:is(.small,em){height:32px!important;min-width:32px!important;margin-left:-4px!important}
+html.v2 body #app .th-meta .th-avs>.av,html.v2 body #app .th-meta .th-avs>.av.av-letter{width:26px!important;height:26px!important}
+html.v2 body #app .th-meta .th-avs>em{height:26px!important;min-width:26px!important}
+html.v2 body #app :is(.avs,.th-avs)>.av.av-letter b::before,html.v2 body #app :is(.avs,.th-avs)>.av.av-letter b::after{display:none!important}
+html.v2 body #app .avs>.av[hidden]{display:none!important}
+
+/* =====================================================================
+   V2 staff: Stages & groups (roadmap, stage tabs, group tables) + Teams table
+   ===================================================================== */
+/* no V1 diagonal streaks in the first table column anywhere */
+html.v2 body #app .tw tbody td:first-child{background-image:none!important}
+
+/* ---- roadmap: flat timeline rows ---- */
+html.v2 body.is-admin .rm-step{--sc:var(--v2-mute)}
+html.v2 body.is-admin .rm-step.done{--sc:var(--v2-win)}
+html.v2 body.is-admin .rm-step.live{--sc:var(--v2-loss)}
+html.v2 body.is-admin .rm-step.final{--sc:#f5b81c}
+html.v2 body.is-admin .rm-no{width:46px!important;height:46px!important;align-self:center;border-radius:50%!important;background:var(--v2-s2)!important;color:var(--sc)!important;
+  box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--sc) 55%,transparent)!important;font:500 15px var(--num)!important;display:grid!important;place-items:center}
+html.v2 body.is-admin .rm-step.live .rm-no{background:rgba(var(--v2-loss-rgb),.14)!important;box-shadow:inset 0 0 0 2px var(--v2-loss),0 0 18px -2px rgba(var(--v2-loss-rgb),.6)!important;color:#fff!important}
+html.v2 body.is-admin .rm-step.final .rm-no{background:rgba(245,184,28,.12)!important;color:#f5b81c!important}
+html.v2 body.is-admin .rm-card{background:var(--v2-s1)!important;border:1px solid var(--v2-line)!important;border-radius:8px!important;box-shadow:inset 3px 0 0 var(--sc)!important;padding:14px 18px!important}
+html.v2 body.is-admin .rm-step.live .rm-card{background:linear-gradient(90deg,rgba(var(--v2-loss-rgb),.08),var(--v2-s1) 45%)!important}
+html.v2 body.is-admin .rm-step.final .rm-card{background:linear-gradient(90deg,rgba(245,184,28,.07),var(--v2-s1) 45%)!important}
+html.v2 body.is-admin .rm-name{font:500 16px var(--display)!important;letter-spacing:.06em!important;text-transform:uppercase;color:#fff}
+html.v2 body.is-admin .rm-name .badge{border-radius:4px!important;font-size:9.5px!important;padding:3px 8px!important;letter-spacing:.1em!important}
+html.v2 body.is-admin .rm-facts{gap:0!important;margin-top:8px!important}
+html.v2 body.is-admin .rm-facts span{padding:0 12px!important;background:none!important;color:var(--v2-mute)!important;font:400 12px var(--num)!important;border-left:1px solid var(--v2-line2)}
+html.v2 body.is-admin .rm-facts span:first-child{padding-left:0!important;border-left:0}
+html.v2 body.is-admin .rm-facts b{color:var(--v2-ink)!important}
+html.v2 body.is-admin .rm-top{font:500 20px var(--num)!important;color:var(--v2-acc)!important}
+html.v2 body.is-admin .rm-wc{margin-top:6px!important;padding:8px 16px!important;border-radius:6px;background:rgba(245,184,28,.07)!important;box-shadow:inset 2px 0 0 #f5b81c!important;color:#f5c94d!important;font-size:12.5px}
+html.v2 body.is-admin .rm-wc span{border-radius:4px;background:rgba(245,184,28,.14)!important;font:500 9.5px var(--display);letter-spacing:.12em;text-transform:uppercase}
+html.v2 body.is-admin .rm-link{height:40px!important}
+html.v2 body.is-admin .rm-link i{background:linear-gradient(var(--v2-line2),rgba(var(--v2-acc-rgb),.7))!important}
+html.v2 body.is-admin .rm-link span{border-radius:4px;background:rgba(var(--v2-acc-rgb),.10)!important;color:var(--v2-acc)!important;font-size:11px!important}
+
+/* ---- stage switcher: tab bar ---- */
+html.v2 body.is-admin .tpl-tabs{display:flex!important;gap:0!important;padding:0 4px!important;overflow-x:auto;scrollbar-width:none;background:var(--v2-s1)!important;border:1px solid var(--v2-line)!important;border-radius:8px}
+html.v2 body.is-admin .tpl-tabs>a,html.v2 body.is-admin .tpl-tabs>span{position:relative;flex:none;display:flex!important;align-items:center;gap:8px;padding:14px 18px!important;
+  background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;font:500 13px var(--display)!important;letter-spacing:.04em;color:var(--v2-ink2)!important;white-space:nowrap}
+html.v2 body.is-admin .tpl-tabs>*+*::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:1px;background:var(--v2-line2)}
+html.v2 body.is-admin .tpl-tabs>a::after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:2px;border-radius:2px 2px 0 0;background:transparent}
+html.v2 body.is-admin .tpl-tabs>a:hover{color:#fff!important;background:rgba(255,255,255,.03)!important}
+html.v2 body.is-admin .tpl-tabs>a.on{color:#fff!important;background:linear-gradient(180deg,transparent 40%,rgba(var(--v2-acc-rgb),.10))!important}
+html.v2 body.is-admin .tpl-tabs>a.on::after{background:var(--v2-acc);box-shadow:0 0 10px rgba(var(--v2-acc-rgb),.8)}
+html.v2 body.is-admin .tpl-tabs>span.off{opacity:.55}
+html.v2 body.is-admin .tpl-tabs .badge{font-size:9px!important;padding:2px 6px!important;letter-spacing:.1em!important;border-radius:3px!important}
+html.v2 body.is-admin .tpl-tabs .badge.b-acc{background:rgba(var(--v2-acc-rgb),.14)!important;color:var(--v2-acc)!important}
+
+/* ---- staff group tables: wide enough for every column ---- */
+html.v2 body.is-admin #app .page-body>.grid.g3:has(.card.lb){grid-template-columns:repeat(auto-fit,minmax(480px,1fr))!important;gap:18px!important}
+html.v2 body.is-admin #app .card.lb .fxtag,html.v2 body.is-admin #app .card.lb .lb-caret{display:none!important}
+
+/* ---- Teams table: Behance list rows ---- */
+@media(min-width:701px){
+  html.v2 body.is-admin #app .page-body>.tw table{border-spacing:0 6px!important}
+  html.v2 body.is-admin #app .page-body>.tw thead th{font:500 10.5px var(--display)!important;letter-spacing:.14em!important;text-transform:uppercase;color:var(--v2-mute)!important;
+    background:none!important;border:0!important;padding:4px 12px!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody td{padding:12px!important;background:var(--v2-s2)!important;vertical-align:middle;color:var(--v2-ink2)}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:first-child{border-radius:6px 0 0 6px;text-align:center;color:var(--v2-mute)!important;font:500 13px var(--num)!important;width:44px}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child{border-radius:0 6px 6px 0}
+  html.v2 body.is-admin #app .page-body>.tw tbody tr:hover>td{background:var(--v2-s3)!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody tr:hover>td:first-child{box-shadow:inset 3px 0 0 var(--v2-acc)!important;color:var(--v2-acc)!important}
+  /* team id */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(2){font:500 11.5px var(--num)!important;letter-spacing:.06em;color:var(--v2-mute)!important}
+  /* team name + logo */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(3) .tn{gap:10px}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(3) .tn>span:not(.av){font:500 12.5px var(--display)!important;text-transform:uppercase;letter-spacing:.06em;color:#fff!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody td .av{width:30px!important;height:30px!important;border-radius:6px!important;background:var(--v2-s0)!important;box-shadow:inset 0 0 0 1px var(--v2-line2)!important;display:grid!important;place-items:center}
+  html.v2 body.is-admin #app .page-body>.tw tbody td .av svg{width:20px!important;height:20px!important}
+  /* captain */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(4){color:#fff!important;font-size:13px}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(4) .small{font-family:var(--num);letter-spacing:.03em}
+  /* players: compact list */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(5){font-size:11.5px!important;line-height:1.55!important;color:var(--v2-ink2)!important}
+  /* status */
+  html.v2 body.is-admin #app .page-body>.tw tbody .badge{border-radius:4px!important;font-size:9.5px!important;padding:4px 8px!important;letter-spacing:.12em!important}
+  /* login + password cells */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(7),html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(8){font-size:11.5px!important;line-height:1.5}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(7) .btn{margin-top:6px}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(8) a{color:var(--v2-acc)!important}
+  /* actions: side by side */
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child>.row{flex-direction:row!important;gap:6px!important;flex-wrap:nowrap;justify-content:flex-end}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child .btn{width:auto!important;margin:0!important}
+}
+/* small staff buttons: clean pills */
+html.v2 body.is-admin .btn.small{padding:6px 12px!important;font-size:10.5px!important;letter-spacing:.1em!important}
+html.v2 body.is-admin .btn.ghost{background:var(--v2-s3)!important;box-shadow:inset 0 0 0 1px var(--v2-line2)!important;color:var(--v2-ink)!important}
+html.v2 body.is-admin .btn.ghost:hover{background:rgba(var(--v2-acc-rgb),.16)!important;box-shadow:inset 0 0 0 1px rgba(var(--v2-acc-rgb),.5)!important;color:#fff!important}
+html.v2 body.is-admin .btn.red.small{background:rgba(var(--v2-loss-rgb),.12)!important;color:color-mix(in srgb,var(--v2-loss) 75%,#fff)!important;box-shadow:inset 0 0 0 1px rgba(var(--v2-loss-rgb),.35)!important}
+html.v2 body.is-admin .btn.red.small:hover{background:var(--v2-loss)!important;color:#fff!important}
+/* staff group tables: tighter cells so every column fits */
+html.v2 body.is-admin #app .page-body>.grid.g3 .card.lb :is(th,td){padding-left:8px!important;padding-right:8px!important}
+html.v2 body.is-admin #app .page-body>.grid.g3 .card.lb td.rk{width:34px!important}
+html.v2 body.is-admin #app .page-body>.grid.g3 .card.lb .boo-ic{height:13px;width:auto}
+html.v2 body.is-admin #app .page-body>.grid.g3 .card.lb .tw{overflow-x:auto}
+/* teams table: Edit / Delete stacked so neither gets cut off */
+@media(min-width:701px){
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child>.row{flex-direction:column!important;align-items:stretch!important;gap:6px!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child .btn{justify-content:center;text-align:center;min-width:76px}
+}
+html.v2 body.is-admin #app .page-body>.grid.g3 .card.lb td.rk{padding-left:12px!important;text-align:center}
+@media(min-width:701px){
+  html.v2 body.is-admin #app .page-body>.tw{overflow-x:auto!important}
+  html.v2 body.is-admin #app .page-body>.tw :is(th,td){padding-left:9px!important;padding-right:9px!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:nth-child(5){font-size:11px!important}
+  html.v2 body.is-admin #app .page-body>.tw tbody td:last-child .btn{min-width:68px}
+}
+html.v2 body #app .th .th-meta .th-avs>.av{border-radius:50%!important;
+  background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--tc,#3fc8f4) 70%,#fff) 0,var(--tc,#3fc8f4) 45%,color-mix(in srgb,var(--tc,#3fc8f4) 60%,#000) 100%)!important;
+  box-shadow:0 0 0 2px var(--v2-s1),inset 0 1px 0 rgba(255,255,255,.35)!important}
+html.v2 body #app .mcard .avs>.av,html.v2 body #app .mcard .avs>.av.av-letter{border-radius:50%!important;
+  background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--tc,#3fc8f4) 70%,#fff) 0%,var(--tc,#3fc8f4) 45%,color-mix(in srgb,var(--tc,#3fc8f4) 60%,#000) 100%)!important;
+  box-shadow:0 0 0 2px var(--v2-s1),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -3px 6px rgba(0,0,0,.25)!important}
+html.v2 body #app .mcard .avs>:is(.small,em){border-radius:16px!important}
