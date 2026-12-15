@@ -1,32 +1,60 @@
 # Go live: email and screenshot reading (OCR) on justicearena.org
 
-Written 14 Dec 2026. Nothing in this file has been run yet.
+Written 14 Dec 2026, updated 15 Dec 2026.
 
-## Where things stand (updated 14 Dec 2026, evening)
+## Where things stand (15 Dec 2026)
 
 | | Live (justicearena.org) |
 |---|---|
-| Website + API | **New code live** (commit `8684ab4`): templates, standings, bracket, Messages, Complaints, Ads. API revision `justice-api-00004-nq9`. |
-| Screenshot reading | **On.** New reader `justice-ocr` (Mumbai, `https://justice-ocr-qy5sgzlhzq-el.a.run.app`) accepts only the API's key; the API has `OCR_URL` + `OCR_API_KEY` (secret `ocr-api-key`). Not yet tested with a real upload on live (needs an admin login and a published stage). |
-| Email | **Off.** Code is live; it waits for the `brevo-api-key` secret and `EMAIL_FROM` (steps 1, 2 and the email part of step 6). Emails queue in the outbox meanwhile. |
-| Database | No change was needed. |
+| Website + API | Runs commit `8684ab4`, API revision `justice-api-00004-nq9`. Commit `4274f07` (WhatsApp, team tools, substitutes, CSV import, better screenshot review) is on GitHub but **not deployed**. |
+| Database password | To be changed before the next deploy (section 0). |
+| Database columns | `4274f07` needs two new columns. **Run the SQL before the deploy**: without them, teams can't load or register. |
+| Screenshot reading | **On**, through `justice-ocr` (Mumbai), which accepts only the API's key. Not yet tested with a real upload on live. |
+| Email | **Off** until the `brevo-api-key` secret and `EMAIL_FROM` are set. Emails wait in the queue. |
+| WhatsApp (Meta) | **Off** until the two Meta secrets are saved and `4274f07` is live. |
 
-Steps 3, 4 (for `ocr-api-key`), 5, 6 (OCR part) and 7 are **done**. Still to do: steps 1 and 2 (owner), then the
-`EMAIL_FROM` / `BREVO_API_KEY` command in step 6 and the email part of step 4 (`brevo-api-key` access).
+**Order to do things**
 
----|---|---|
-| Email | Works (tested against a fake Brevo; 9 email types render) | **Off.** The live API has no Brevo key and no sender address. The email sender code is also not deployed yet. |
-| Screenshot reading | Works (10 teams, 42 players read from a sample in 20 s) | **Off.** The live API has no OCR address. |
-| Database | Works | Works. **No database change is needed.** |
+1. **You:** change the database password (section 0), first.
+2. **You:** run the upgrade SQL (WhatsApp section, step 1).
+3. **You, when ready:** save the Brevo key (step 2) and the two Meta secrets (WhatsApp section, step 2). The deploy can go ahead without them; email and WhatsApp just stay off.
+4. **Claude, after you say go:** deploy `4274f07`, switch on whatever has its keys, run read-only checks.
+5. **You:** the live tests (step 8).
 
-The live API (`justice-api`, Cloud Run, Singapore) has only these secrets today:
-`arena-database-url`, `arena-jwt-secret`, `arena-db-ca`.
+---
 
-What has to happen, in order:
+## 0. Change the database password
 
-1. **You** set up the sender in Brevo and save two secrets (steps 1–3). Keys never pass through Claude.
-2. **Claude** (after your go-ahead) deploys a screenshot reader for the new site, gives the API access to the secrets, and deploys the new code (steps 4–7).
-3. Both of us test (step 8).
+Change the `arena_app` password before the tournament, and whenever someone else may have seen it.
+
+Do these one after another. Between B and C the live site may fail to load data, so do them without a break.
+
+**A. Choose a new password:** 40+ letters and digits, no symbols. Save it in your password manager.
+
+**B. Save it for the API.** This asks for the new password without showing it, and keeps the rest of the address as it is:
+
+```bash
+read -rs "PW?New arena_app password: " && echo && gcloud secrets versions access latest --secret arena-database-url --project don-justice-ocr | PW="$PW" perl -pe 's{^(postgresql://[^:]+:)[^@]*@}{$1$ENV{PW}@}' | gcloud secrets versions add arena-database-url --data-file=- --project don-justice-ocr; unset PW
+```
+
+**C. Change it in the database, then restart the API.** In Supabase → project **squad-cup** → SQL editor, run this with your new
+password in place of the capitals (don't save the query):
+
+```sql
+alter role arena_app with password 'NEW_PASSWORD_HERE';
+```
+
+Then right away:
+
+```bash
+gcloud run services update justice-api --project don-justice-ocr --region asia-southeast1 --update-secrets "DATABASE_URL=arena-database-url:latest" --revision-suffix "pw-$(date +%s)"
+```
+
+**D. Check:** https://www.justicearena.org/api/health/ready must say `{"ok":true,"db":"up"}`. Then switch the old version off:
+
+```bash
+gcloud secrets versions disable 1 --secret arena-database-url --project don-justice-ocr
+```
 
 ---
 
@@ -63,13 +91,15 @@ This makes a random 96-character key and saves it straight into Google. Nobody e
 openssl rand -hex 48 | tr -d '\n' | gcloud secrets create ocr-api-key --data-file=- --project don-justice-ocr
 ```
 
-**Done 14 Dec 2026** (the owner ran it). Then tell Claude "done" after step 2.
+**Done 14 Dec 2026** (the owner ran it).
 
 ---
 
 ## Claude's steps (only after you say go)
 
-### 4. Give the API access to the two new secrets
+### 4. Give the API access to the new secrets
+
+`ocr-api-key` is done. `brevo-api-key` waits for step 2; the two WhatsApp secrets need the same access.
 
 The API runs as `230767052980-compute@developer.gserviceaccount.com`. The new screenshot reader runs as the same account.
 
@@ -81,6 +111,8 @@ done
 ```
 
 ### 5. Deploy a screenshot reader for the new site: `justice-ocr`
+
+**Done 14 Dec 2026.** Kept here for the next redeploy.
 
 This is a **new** Cloud Run service. The old one (`squad-ocr`) keeps serving the old site and is not touched.
 
@@ -104,11 +136,10 @@ Checks right after:
 - `GET <url>/health` gives `{"ok":true,"models_loaded":true}`.
 - `POST <url>/extract` **without** the key gives 401.
 
-### 6. Commit, push, and deploy the new API code with the new settings
+### 6. Deploy the new API code, then switch email on
 
-The email sender is part of the new code, which is not committed yet. Commit and push only after you approve.
-
-Build the new image the same way as the last API deploy, then deploy it with these extra settings:
+1. Only after the upgrade SQL has been run: build the image (`infrastructure/deployment/cloudbuild-api.yaml`) and deploy it to `justice-api`.
+2. Once `brevo-api-key` exists, switch email on:
 
 ```bash
 gcloud run services update justice-api --project don-justice-ocr --region asia-southeast1 \
@@ -121,7 +152,7 @@ therefore shows up at once and does not break the running version.
 
 ### 7. Deploy the website (Vercel)
 
-This puts the new admin and public pages live (templates, standings, bracket, Messages, Complaints, Ads).
+Deploy it after the API, so new pages never call the old server.
 Use the same prebuilt production deploy as last time.
 
 ---

@@ -11,6 +11,7 @@ Environment:
   With none of these set (local testing only) there is no check.
 """
 from __future__ import annotations
+import difflib
 import base64, hmac, logging, os, re, statistics as st, threading, time
 import cv2
 import httpx
@@ -163,18 +164,47 @@ def read_shot(img) -> dict:
     return out
 
 
+def _same_player(p: dict, i: int, others: list[dict]) -> dict | None:
+    """The same player in the other screenshot's reading of this team: same place in the list, or else the closest name."""
+    def sim(o):
+        return difflib.SequenceMatcher(None, p["name"].upper(), o["name"].upper()).ratio()
+    if i < len(others) and sim(others[i]) >= 0.7:
+        return others[i]
+    best = max(others, key=sim, default=None)
+    return best if best and sim(best) >= 0.8 else None
+
+
+def _cross_check_kills(b: dict, other: dict) -> None:
+    """Use the other screenshot where this one's kills are missing; where the two differ, keep the surer one and have the admin check."""
+    for i, p in enumerate(b["players"]):
+        o = _same_player(p, i, other["players"])
+        if not o or o["kills"] is None or o["kills"] == p["kills"]:
+            continue
+        missing = p["kills"] is None
+        if missing or (not other.get("partial") and (o.get("kills_conf") or 0) > (p.get("kills_conf") or 0)):
+            for k in ("kills", "kills_conf", "kills_checked", "kills_crop"):
+                p[k] = o.get(k)
+        if not missing or other.get("partial"):
+            p["kills_checked"] = True   # the site then asks the admin to look at this number
+
+
 def merge(shots: list[dict]) -> list[dict]:
-    """Same rank on both screenshots (the scrolled part overlaps): keep the most complete reading."""
-    best = {}
+    """Same rank on both screenshots (the scrolled part overlaps): keep the most complete reading, then cross-check its kills."""
+    found = {}
     for si, s in enumerate(shots):
         for b in s.get("blocks", []):
             if not b["rank"]:
                 continue
             b["shot"] = si + 1
             score = (len(b["players"]) - (2 if b.get("partial") else 0), st.mean([p["conf"] for p in b["players"]] or [0]))
-            if b["rank"] not in best or score > best[b["rank"]][0]:
-                best[b["rank"]] = (score, b)
-    return [best[r][1] for r in sorted(best)]
+            found.setdefault(b["rank"], []).append((score, b))
+    out = []
+    for r in sorted(found):
+        reads = [b for _, b in sorted(found[r], key=lambda x: x[0], reverse=True)]
+        for other in reads[1:]:
+            _cross_check_kills(reads[0], other)
+        out.append(reads[0])
+    return out
 
 
 @app.get("/health")
