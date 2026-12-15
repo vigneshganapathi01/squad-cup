@@ -189,6 +189,7 @@ function Teams({ t }: { t: StaffTournament }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ask, setAsk] = useState<{ team: AdminTeam; action: Action } | null>(null);
+  const [note, setNote] = useState('');
   const [bulk, setBulk] = useState<'approve' | 'logins' | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const editTeam = teams?.find((x) => x.id === editing) ?? null;
@@ -225,14 +226,14 @@ function Teams({ t }: { t: StaffTournament }) {
   }, [teams, filter, q]);
   const filled = (teams ?? []).filter((x) => x.entry === 'SLOT' && (x.status === 'PENDING' || x.status === 'APPROVED')).length;
 
-  async function run(team: AdminTeam, action: Action) {
+  async function run(team: AdminTeam, action: Action, reason?: string) {
     setBusy(team.id);
     setMsg(null);
     setAsk(null);
     try {
       const r = await api<{ code: string; status: TeamStatus; slotNo: number | null }>(`/admin/teams/${team.id}/decision`, {
         method: 'POST',
-        json: { action },
+        json: { action, note: reason?.trim() || undefined },
       });
       setMsg({ ok: true, text: `${r.code} ${team.name}: now ${r.status.toLowerCase()}${r.slotNo ? `, slot ${r.slotNo}` : ''}.` });
       setReload((n) => n + 1);
@@ -392,7 +393,11 @@ function Teams({ t }: { t: StaffTournament }) {
                             key={a}
                             disabled={busy === x.id}
                             className={`btn small ${GOOD.includes(a) ? 'green' : 'red'}`}
-                            onClick={() => (a === 'APPROVE' ? run(x, a) : setAsk({ team: x, action: a }))}
+                            onClick={() => {
+                              if (a === 'APPROVE') return void run(x, a);
+                              setNote('');
+                              setAsk({ team: x, action: a });
+                            }}
                           >
                             {ACTION_LABEL[a]}
                           </button>
@@ -408,7 +413,15 @@ function Teams({ t }: { t: StaffTournament }) {
       )}
       {teams && !shown.length ? <p className="muted">No teams here.</p> : null}
       {ask ? (
-        <Ask msg={`${ACTION_LABEL[ask.action]} ${ask.team.name} (${ask.team.code})?`} onYes={() => run(ask.team, ask.action)} onNo={() => setAsk(null)} />
+        <Ask msg={`${ACTION_LABEL[ask.action]} ${ask.team.name} (${ask.team.code})?`} onYes={() => run(ask.team, ask.action, ask.action === 'REJECT' ? note : undefined)} onNo={() => setAsk(null)}>
+          {ask.action === 'REJECT' ? (
+            <label className="small" style={{ display: 'block', marginBottom: 12 }}>
+              Reason for the captain (optional)
+              <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a player UID is not correct" />
+              <span className="muted">Sent to the captain by email.</span>
+            </label>
+          ) : null}
+        </Ask>
       ) : null}
       {bulk ? (
         <Ask

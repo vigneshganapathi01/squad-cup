@@ -5,7 +5,7 @@ import { Shell } from '@/components/shell';
 export const metadata: Metadata = {
   title: { default: 'Justice Cup Season 2', template: '%s · Justice Cup Season 2' },
   description: 'Free Fire squad tournament by Don Justice Esports.',
-  icons: { icon: '/art/dj-favicon.png' },
+  icons: { icon: '/art/justice-arena-favicon.png', apple: '/art/justice-arena-touch.png' },
 };
 
 export const viewport: Viewport = { themeColor: '#111417', width: 'device-width', initialScale: 1 };
@@ -21,7 +21,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet" />
         <link rel="stylesheet" href="/app.css?v=20261205" />
-        <link rel="stylesheet" href="/elite.css?v=20261217" />
+        <link rel="stylesheet" href="/elite.css?v=20261219" />
       </head>
       <body>
         <Shell>{children}</Shell>

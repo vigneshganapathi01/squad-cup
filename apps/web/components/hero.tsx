@@ -87,7 +87,7 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
         </div>
         <div className="th-main">
           <div className="th-title">
-            <h1>{t.name}</h1>
+            <h1>Justice Arena</h1>
             {shown.length ? (
               <span className="th-avs">
                 {shown.map((x) => (
@@ -124,7 +124,8 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className="org-logo" src={mediaSrc(t.logoUrl)} alt="" />
               ) : (
-                <span className="org-logo">JC</span>
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="org-logo" src="/art/justice-arena-favicon.png" alt="" />
               )}
               <b>{t.organiser}</b>
             </div>

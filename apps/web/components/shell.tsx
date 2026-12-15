@@ -2,8 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
-import { mediaSrc } from '@/lib/api';
-import { MARK_PATHS, RAIL_ICON } from '@/lib/icons';
+import { RAIL_ICON } from '@/lib/icons';
 import { oldLinkPage } from '@/lib/old-links';
 import { isTeamDevice } from '@/lib/team-flag';
 import { TournamentProvider, useT } from '@/lib/tournament-context';
@@ -65,20 +64,11 @@ function Frame({ children }: { children: ReactNode }) {
       <div className="stage-art" aria-hidden="true" />
       <div className="frame">
         <header className="top">
-          <Link className="brand" href="/">
-            {t?.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={mediaSrc(t.logoUrl)} alt="" style={{ objectFit: 'contain' }} />
-            ) : (
-              <span className="logo">
-                <svg className="sc-mark" viewBox="0 0 64 64" aria-hidden="true">
-                  {MARK_PATHS.map((d) => (
-                    <path key={d} d={d} />
-                  ))}
-                </svg>
-              </span>
-            )}{' '}
-            <span id="brandName">{t?.name ?? 'Justice Cup Season 2'}</span>
+          <Link className="brand" href="/" aria-label="Justice Arena home">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="ja-full" src="/art/justice-arena.png" width={853} height={108} alt="" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="ja-icon" src="/art/justice-arena-icon.png" width={178} height={80} alt="" />
           </Link>
           <div className="top-title" id="topTitle">
             {admin ? 'Admin' : 'Tournament'}

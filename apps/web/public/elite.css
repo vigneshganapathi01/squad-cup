@@ -510,3 +510,14 @@ html body .card.lb .res-table tbody.res-grp:not(:first-of-type) tr:first-child t
 /* Phones: the whole tournament name fits beside the Staff button */
 @media(max-width:760px){.frame>.top .brand{max-width:calc(100vw - 125px)!important;justify-content:flex-start}}
 @media(max-width:480px){#brandName{font-size:clamp(11px,3.5vw,16px);letter-spacing:.01em}}
+
+/* Justice Arena logo in the top bar: the full logo, or only the icon where the menu needs the space */
+.frame>.top .brand img.ja-full{display:block;width:auto;height:30px;object-fit:contain}
+.frame>.top .brand img.ja-icon{display:none;width:auto;height:26px;object-fit:contain}
+.frame>.top .brand:hover img{filter:drop-shadow(0 0 8px rgba(80,255,80,.35))}
+@media (max-width:1180px){.frame>.top .brand img.ja-full{height:23px}}
+@media (min-width:761px) and (max-width:960px){.frame>.top .brand img.ja-full{display:none}.frame>.top .brand img.ja-icon{display:block}.frame>.rail{left:100px!important}}
+@media (max-width:760px){.frame>.top .brand img.ja-full{height:auto;width:min(225px,calc(100vw - 130px))}}
+.logo{background-image:url(art/justice-arena-icon.png)!important}
+/* The built-in cup logo in the banner stands on its own, without a frame */
+.th-logo:not(:has(img)){border:0!important;background-color:transparent!important;background-image:url(art/india-cup.webp)!important;box-shadow:none!important}

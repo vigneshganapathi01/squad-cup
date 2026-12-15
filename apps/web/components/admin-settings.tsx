@@ -196,7 +196,7 @@ export function Settings({ t, onSaved }: { t: StaffTournament; onSaved: () => vo
                 }}
               />
               <p className="small muted" style={{ margin: '4px 0 0' }}>
-                PNG, JPG or WEBP. It is saved as soon as you choose it and shown in the header, the Overview and the admin panel.
+                PNG, JPG or WEBP. It is saved as soon as you choose it and shown on the Overview and in the admin panel. The top bar always shows the Justice Arena logo.
                 {t.logoUrl ? (
                   <>
                     {' '}
