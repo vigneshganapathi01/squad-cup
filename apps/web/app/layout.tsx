@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Shell } from '@/components/shell';
 
 export const metadata: Metadata = {
-  title: { default: 'Justice Cup Season 2', template: '%s · Justice Cup Season 2' },
+  title: { default: 'Justice Arena', template: '%s · Justice Arena' },
   description: 'Free Fire squad tournament by Don Justice Esports.',
   icons: { icon: '/art/justice-arena-favicon.png', apple: '/art/justice-arena-touch.png' },
 };
