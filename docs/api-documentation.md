@@ -20,7 +20,7 @@ All bodies are JSON. Errors: `{ statusCode, message, errors?[] }`. 401 = log in,
 | POST `/auth/refresh` | refresh cookie | New access token; rotates the cookie; reuse revokes the session family |
 | POST `/auth/logout` | refresh cookie | Revokes the session family |
 | POST `/auth/set-password` `{token,password}` | one-time link | First password or reset (team or staff); logs out other sessions |
-| POST `/auth/team/forgot-password` `{email}` | public (5/min) | Always the same answer; at most one email per 10 min |
+| POST `/auth/team/forgot-password` `{email}` | public (5/min) | `{ok,message}`: says if the email is a captain's (owner's decision); at most one email per 10 min |
 | GET `/auth/me` | logged in | Who am I (+ permissions for staff) |
 | GET `/tournaments/:slug` | public | Tournament info + slots filled + waitlist |
 | GET `/tournaments/:slug/teams` | public | Slot teams (name, code, slot, status) – no contact details |

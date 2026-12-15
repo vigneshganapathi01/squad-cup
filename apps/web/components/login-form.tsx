@@ -10,6 +10,9 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [resetMsg, setResetMsg] = useState('');
+  /** null: no tick or cross (staff login never tells if an email is known). */
+  const [resetOk, setResetOk] = useState<boolean | null>(null);
+  const [sending, setSending] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -33,11 +36,17 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
   async function forgot(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get('email') ?? '').trim();
+    setSending(true);
+    setResetMsg('');
     try {
-      const r = await api<{ message: string }>(`/auth/${kind}/forgot-password`, { method: 'POST', json: { email } });
+      const r = await api<{ ok?: boolean; message: string }>(`/auth/${kind}/forgot-password`, { method: 'POST', json: { email } });
+      setResetOk(r.ok ?? null);
       setResetMsg(r.message);
     } catch (err) {
+      setResetOk(kind === 'team' ? false : null);
       setResetMsg(err instanceof ApiError ? err.message : 'Something went wrong.');
+    } finally {
+      setSending(false);
     }
   }
 
@@ -91,18 +100,21 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
           </button>
         </div>
       </form>
-      <details style={{ marginTop: 16 }} open={!!resetMsg || undefined}>
+      <details style={{ marginTop: 16 }} open={!!resetMsg || sending || undefined}>
         <summary className="small">Forgot or didn&apos;t get the password?</summary>
         <form onSubmit={forgot} style={{ marginTop: 8 }}>
           <label>Captain email</label>
           <input name="email" type="email" required />
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn ghost small">Email me a link to set a password</button>
+            <button className="btn ghost small" disabled={sending}>
+              {sending ? 'Checking…' : 'Email me a link to set a password'}
+            </button>
           </div>
         </form>
         {resetMsg ? (
-          <p className="small" style={{ marginTop: 8 }}>
-            {resetMsg}
+          <p className={`reset-msg${resetOk === null ? '' : resetOk ? ' yes' : ' no'}`} role={resetOk === false ? 'alert' : 'status'}>
+            {resetOk === null ? null : <b aria-hidden="true">{resetOk ? '✓' : '✕'}</b>}
+            <span>{resetMsg}</span>
           </p>
         ) : null}
       </details>

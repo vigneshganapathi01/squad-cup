@@ -37,7 +37,7 @@ const schema = z.object({
   BREVO_API_KEY: z.string().optional(),
   /** Sender address verified in Brevo, and the name shown to teams. */
   EMAIL_FROM: z.string().email().optional(),
-  EMAIL_FROM_NAME: z.string().max(60).default('Justice Cup'),
+  EMAIL_FROM_NAME: z.string().max(60).default('Justice Arena'),
   /** Meta WhatsApp Cloud API (from Secret Manager): permanent System User token and the Phone number ID.
    *  Without both, WhatsApp messages wait in Admin → WhatsApp for the manual wa.me button. */
   WHATSAPP_TOKEN: z.string().optional(),

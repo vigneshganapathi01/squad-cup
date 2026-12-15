@@ -521,3 +521,9 @@ html body .card.lb .res-table tbody.res-grp:not(:first-of-type) tr:first-child t
 .logo{background-image:url(art/justice-arena-icon.png)!important}
 /* The built-in cup logo in the banner stands on its own, without a frame */
 .th-logo:not(:has(img)){border:0!important;background-color:transparent!important;background-image:url(art/india-cup.webp)!important;box-shadow:none!important}
+/* My Team, forgot password: answer with a tick (link sent) or a cross (not a captain email) */
+.reset-msg{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0!important;font-size:14px;line-height:1.45}
+.reset-msg.yes,.reset-msg.no{padding:10px 12px;border-radius:8px;border:1px solid rgba(80,220,120,.45);background:rgba(80,220,120,.1);color:#c9f7d6}
+.reset-msg.no{border-color:rgba(239,83,80,.5);background:rgba(239,83,80,.12);color:#ffc9c7}
+.reset-msg b{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#35c46a;color:#04130a;font:700 13px/1 Arial,sans-serif}
+.reset-msg.no b{background:#ef5350;color:#fff}

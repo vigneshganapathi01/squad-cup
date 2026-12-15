@@ -62,7 +62,7 @@ gcloud secrets versions disable 1 --secret arena-database-url --project don-just
 
 ### 1. Set up the sender in Brevo
 
-**Decided 16 Dec 2026:** emails go out from `no-reply@justicearena.org` (name `Justice Cup`). It is an alias of the
+**Decided 16 Dec 2026:** emails go out from `no-reply@justicearena.org` (name `Justice Arena`). It is an alias of the
 Hostinger mailbox `official@justicearena.org`, so any reply to it arrives there. This replaces the Gmail sender.
 
 1. Brevo -> **Senders, Domains & Dedicated IPs -> Domains -> Add a domain** -> `justicearena.org`. Choose to add the records yourself.
@@ -70,7 +70,7 @@ Hostinger mailbox `official@justicearena.org`, so any reply to it arrives there.
    Don't change the existing MX and SPF records (they run the mailbox) or the website's records. There is already one
    `_dmarc` record; a domain may have only one, so if Brevo asks for a different value, edit that one.
 3. Back in Brevo, click **Authenticate** until the domain shows as authenticated.
-4. **Senders -> Add a sender** -> name `Justice Cup`, email `no-reply@justicearena.org`. If Brevo sends a code, it arrives in the
+4. **Senders -> Add a sender** -> name `Justice Arena`, email `no-reply@justicearena.org`. If Brevo sends a code, it arrives in the
    `official@` inbox.
 
 ### 2. Save the Brevo API key as a Google secret
@@ -144,7 +144,7 @@ Checks right after:
 
 ```bash
 gcloud run services update justice-api --project don-justice-ocr --region asia-southeast1 \
-  --update-env-vars "EMAIL_FROM=no-reply@justicearena.org,EMAIL_FROM_NAME=Justice Cup" \
+  --update-env-vars "EMAIL_FROM=no-reply@justicearena.org,EMAIL_FROM_NAME=Justice Arena" \
   --update-secrets "BREVO_API_KEY=brevo-api-key:latest"
 ```
 

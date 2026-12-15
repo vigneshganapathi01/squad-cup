@@ -15,6 +15,28 @@ export const groupText = (g: unknown) => (/^\d+$|^[A-Z]$/.test(String(g)) ? `Gro
 export const scoreText = (d: Record<string, unknown>) => String(d.score ?? `${d.points} points`);
 const p = (t: string) => `<p style="line-height:1.5;margin:0 0 10px">${t}</p>`;
 
+const small = (t: string) => `<p style="color:#8a93ad;font-size:13px;line-height:1.5;margin:0 0 10px">${t}</p>`;
+
+/** Login and password emails: Justice Arena name on top, greeting, one button, the link as text, sign-off. */
+function accountMail(m: { title: string; hello: string; lines: string[]; button?: { link: unknown; text: string; expiresAt?: unknown }; after?: string[]; why: string }) {
+  const b = m.button;
+  return (
+    `<!doctype html><html><body style="margin:0;background:#0f1220;font-family:Arial,Helvetica,sans-serif;color:#e8ecf5">
+<div style="max-width:560px;margin:0 auto;padding:24px">
+<p style="margin:0 0 14px;font-size:20px;font-weight:bold;letter-spacing:1px"><span style="color:#2ee53a">JUSTICE</span> <span style="color:#ffffff">ARENA</span></p>
+<div style="background:#1a1f33;border:1px solid #2c3352;border-radius:8px;padding:24px">
+<h1 style="margin:0 0 14px;font-size:20px;color:#fff">${m.title}</h1>` +
+    p(m.hello) +
+    m.lines.map(p).join('') +
+    (b ? btn(b.link, b.text) + (b.expiresAt ? small(`For your security, this link works only once and expires on ${esc(ist(b.expiresAt))}.`) : '') : '') +
+    (m.after ?? []).map(p).join('') +
+    (b ? small(`If the button does not work, copy this link into your browser:<br><span style="color:#7fd6f5;word-break:break-all">${esc(b.link)}</span>`) : '') +
+    `<p style="line-height:1.5;margin:18px 0 0">Regards,<br><b>Team Justice Arena</b></p></div>
+<p style="font-size:12px;line-height:1.5;color:#8a93ad;margin-top:12px">${m.why} This is an automatic email.<br>Community Free Fire tournament. Not affiliated with Garena.</p></div></body></html>`
+  );
+}
+const CAPTAIN = 'You received this email because this address is registered as a team captain on Justice Arena.';
+
 export function renderEmail(template: string, d: Record<string, unknown>): { subject: string; html: string } {
   switch (template) {
     case 'team-registered':
@@ -31,31 +53,50 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
       };
     case 'reset-password':
       return {
-        subject: `Reset the password of ${d.teamName}`,
-        html: wrap('Reset your team password', p(`Someone asked to reset the password of <b>${esc(d.teamName)}</b> (${esc(d.code)}).`) + btn(d.link, 'Choose a new password') + p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}. If you did not ask, ignore this email.</span>`)),
+        subject: `Justice Arena: Reset your team password (${d.teamName})`,
+        html: accountMail({
+          title: 'Reset your team password',
+          hello: 'Hello Captain,',
+          lines: [
+            `We received a request to reset the password for your team <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>).`,
+            'Click the button below to choose a new password.',
+          ],
+          button: { link: d.link, text: 'Choose a new password', expiresAt: d.expiresAt },
+          after: ['If you did not request this, you can ignore this email. Your current password will stay the same. Please do not share this link with anyone.'],
+          why: CAPTAIN,
+        }),
       };
     case 'staff-reset-password':
       return {
-        subject: 'Reset your staff password',
-        html: wrap(
-          'Reset your staff password',
-          p('Someone asked to reset the password of your staff login on Justice Arena.') +
-            btn(d.link, 'Choose a new password') +
-            p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}. If you did not ask, ignore this email.</span>`),
-          'You get this email because you have a staff login.',
-        ),
+        subject: 'Justice Arena: Reset your staff password',
+        html: accountMail({
+          title: 'Reset your staff password',
+          hello: 'Hello,',
+          lines: ['We received a request to reset the password for your Justice Arena staff login.', 'Click the button below to choose a new password.'],
+          button: { link: d.link, text: 'Choose a new password', expiresAt: d.expiresAt },
+          after: ['If you did not request this, you can ignore this email. Your current password will stay the same. Please do not share this link with anyone.'],
+          why: 'You received this email because this address has a staff login on Justice Arena.',
+        }),
       };
     case 'set-password':
-      if (!d.teamName) return { subject: 'Set your password', html: wrap('Set your password', btn(d.link, 'Set password')) };
+      if (!d.teamName)
+        return {
+          subject: 'Justice Arena: Set your password',
+          html: accountMail({ title: 'Set your password', hello: 'Hello,', lines: ['Click the button below to set your Justice Arena password.'], button: { link: d.link, text: 'Set password', expiresAt: d.expiresAt }, why: 'You received this email because an account was made for this address on Justice Arena.' }),
+        };
       return {
-        subject: `${d.tournament}: your team login for ${d.teamName} (Team ID ${d.code})`,
-        html: wrap(
-          'Your team login',
-          p(`Here is the login link for <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>) in <b>${esc(d.tournament)}</b>.`) +
-            p('Set your team password, then log in on My Team with the captain email or Team ID and that password:') +
-            btn(d.link, 'Set team password') +
-            p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}.</span>`),
-        ),
+        subject: `Justice Arena: Set your team password (${d.teamName}, Team ID ${d.code})`,
+        html: accountMail({
+          title: 'Set your team password',
+          hello: 'Hello Captain,',
+          lines: [
+            `Your team <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>) is registered for <b>${esc(d.tournament)}</b>.`,
+            'Click the button below to set your team password. You can then log in on the My Team page with your captain email or Team ID and this password.',
+          ],
+          button: { link: d.link, text: 'Set team password', expiresAt: d.expiresAt },
+          after: ['Please do not share this link with anyone.'],
+          why: CAPTAIN,
+        }),
       };
     case 'team-decision': {
       const s = String(d.status);
@@ -99,8 +140,17 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
     case 'password-changed':
     case 'login-changed':
       return {
-        subject: `${d.tournament}: the ${d.what ?? 'password'} of ${d.team} was changed`,
-        html: wrap('Your team account was changed', p(`The <b>${esc(d.what ?? 'password')}</b> of <b>${esc(d.team)}</b> was changed on ${esc(ist(d.at))}.`) + p('If you did not make this change, please contact the organisers at once.')),
+        subject: `Justice Arena: Your team ${d.what ?? 'password'} was changed (${d.team})`,
+        html: accountMail({
+          title: `Your team ${esc(d.what ?? 'password')} was changed`,
+          hello: 'Hello Captain,',
+          lines: [
+            `The ${esc(d.what ?? 'password')} for your team <b>${esc(d.team)}</b> was changed on <b>${esc(ist(d.at))}</b>.`,
+            'If you made this change, you do not need to do anything.',
+            'If you did not make this change, please contact the organisers immediately.',
+          ],
+          why: CAPTAIN,
+        }),
       };
     case 'complaint-update':
       return {

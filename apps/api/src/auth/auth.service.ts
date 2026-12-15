@@ -96,18 +96,20 @@ export class AuthService {
     });
   }
 
-  /** Always the same answer, so it cannot be used to find out who registered. At most one email per 10 minutes. */
+  /**
+   * Tells the visitor if the email is a captain's (owner's decision, 16 Dec 2026), so a typo is noticed at once.
+   * The limit of 5 tries a minute per visitor (auth.controller) slows down guessing. At most one email per 10 minutes.
+   */
   async teamForgotPassword(email: string) {
-    const answer = { message: 'If that email belongs to a team captain, a reset link is on its way. Check spam too.' };
     const team = await this.prisma.team.findFirst({
       where: { status: ACTIVE, loginEmail: email.trim().toLowerCase() },
       orderBy: { createdAt: 'desc' },
     });
-    if (!team) return answer;
+    if (!team) return { ok: false, message: 'Sorry, this email is not registered as a captain. Use the captain email from your registration.' };
     const recent = await this.prisma.actionToken.findFirst({
       where: { teamId: team.id, kind: 'RESET_PASSWORD', createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
     });
-    if (recent) return answer;
+    if (recent) return { ok: true, message: 'A reset link was already sent to your registered email. Check your inbox and spam. You can ask for a new one after 10 minutes.' };
     await this.prisma.$transaction(async (tx) => {
       const link = await createPasswordLink(tx, 'RESET_PASSWORD', { teamId: team.id });
       await this.outbox.queueEmail(tx, {
@@ -117,11 +119,11 @@ export class AuthService {
         payload: { teamName: team.name, code: team.code, link: link.url, expiresAt: link.expiresAt.toISOString() },
       });
     });
-    return answer;
+    return { ok: true, message: 'The reset link will be sent to your registered email. It works for 2 hours. Check spam too.' };
   }
 
   /**
-   * Same rules as the captains' reset: one answer for every email, at most one link per 10 minutes.
+   * One answer for every email, so it cannot be used to find out who is staff. At most one link per 10 minutes.
    * With email off nothing is queued (the link would be dead by the time it went out) and the page says so.
    */
   async staffForgotPassword(email: string, ip?: string) {
