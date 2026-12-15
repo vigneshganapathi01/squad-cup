@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { mediaSrc } from '@/lib/api';
 import { MARK_PATHS, RAIL_ICON } from '@/lib/icons';
+import { oldLinkPage } from '@/lib/old-links';
 import { isTeamDevice } from '@/lib/team-flag';
 import { TournamentProvider, useT } from '@/lib/tournament-context';
 
@@ -35,6 +36,18 @@ function Frame({ children }: { children: ReactNode }) {
   const key = routeKey(path);
   const [teamDevice, setTeamDevice] = useState(false);
   const admin = path.startsWith('/admin');
+
+  // Buttons in the approved WhatsApp messages use the old site's addresses (/#/my-team).
+  const router = useRouter();
+  useEffect(() => {
+    const go = () => {
+      const page = window.location.pathname === '/' ? oldLinkPage(window.location.hash) : null;
+      if (page) router.replace(page);
+    };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+  }, [router]);
 
   // Before the first stage is published the pages show the registration layout (app.css html.pre-start).
   const started = !!t?.started;

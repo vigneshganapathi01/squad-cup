@@ -226,7 +226,7 @@ permanent token as `whatsapp-token` and the Phone number ID as `whatsapp-phone-i
 **Never set `DEMO_TOOLS` on live**: it turns on "Reset everything".
 
 Admin → **WhatsApp** lists all 16 templates with the text to paste into Meta and a backup wording. `WA_TEMPLATES=basic` sends
-with the registered, approved and general update templates. Set `WA_TEMPLATES=full` only after all 16 are approved in Meta. The "next tournament" news (Marketing) goes only to captains who
+with the registered, approved and general update templates. All 16 were checked in Meta on 16 Dec 2026 (WhatsApp account "Don Justice", active, English, same words and blanks), so set `WA_TEMPLATES=full` when switching on. Their buttons open old addresses such as `/#/my-team`; the new site sends those to the right page (`apps/web/lib/old-links.ts`). The "next tournament" news (Marketing) goes only to captains who
 ticked the news box at registration, and never by itself while `WA_TEMPLATES=basic`.
 
 **Uploaded files** (ads, sponsor logos, tournament logo, complaint screenshots) are kept in the database: images up to 2 MB,

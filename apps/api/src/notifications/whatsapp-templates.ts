@@ -33,7 +33,7 @@ export const WA_TPL = {
     backup: 'Hi {{1}}, your tournament starts on {{2}}. Please check My Team for your match times.',
   },
   stage_group: {
-    category: 'Utility', when: 'A stage is published (Stages & groups → Publish)', button: 'View groups', path: '/groups',
+    category: 'Utility', when: 'A stage is published (Stages & groups → Publish)', button: 'Open My Team', path: '/login',
     body: 'Hi {{1}}, your team is in {{2}} for {{3}}, slot {{4}}. Your first match starts on {{5}} at {{6}}. Please check in on My Team before each match.',
     backup: 'Hi {{1}}, your group for {{2}} is ready. Please check My Team for your group and match times.',
   },
@@ -48,13 +48,13 @@ export const WA_TPL = {
     backup: 'Hi {{1}}, the room for your match is ready. Please open My Team to see the room details.',
   },
   match_rescheduled: {
-    category: 'Utility', when: 'Room panel → Move match', button: 'View matches', path: '/schedule',
-    body: 'Hi {{1}}, your match {{2}} has moved to {{3}} at {{4}}. The reason is: {{5}}. Please see the full schedule on the website.',
+    category: 'Utility', when: 'Room panel → Move match', button: 'Open My Team', path: '/login',
+    body: 'Hi {{1}}, your match {{2}} has moved to {{3}} at {{4}}. The reason is: {{5}}. Please check My Team for the full schedule.',
     backup: 'Hi {{1}}, the time of your match has changed. Please check My Team for the new schedule.',
   },
   match_cancelled: {
-    category: 'Utility', when: 'Room panel → Cancel match', button: 'View matches', path: '/schedule',
-    body: 'Hi {{1}}, your match {{2}} is cancelled. The reason is: {{3}}. The new time will be shown in the schedule on the website.',
+    category: 'Utility', when: 'Room panel → Cancel match', button: 'Open My Team', path: '/login',
+    body: 'Hi {{1}}, your match {{2}} is cancelled. The reason is: {{3}}. The new time will be shown on My Team.',
     backup: 'Hi {{1}}, one of your matches is cancelled. Please check My Team for the new time.',
   },
   match_result: {
