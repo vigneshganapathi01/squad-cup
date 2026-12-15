@@ -12,6 +12,7 @@ test('login and password emails: Justice Arena in the subject, link twice, value
     assert.ok(!subject.includes('undefined') && !html.includes('undefined'), t);
     assert.ok(!html.includes('A & <b>B</b>'), `${t} escapes the team name`);
     assert.match(html, /Team Justice Arena/);
+    assert.match(html, /justicearena\.org\/art\/justice-arena\.png/);
     if (!t.endsWith('changed')) assert.equal(html.split(link).length - 1, 2, `${t} shows the link as button and text`);
   }
 });

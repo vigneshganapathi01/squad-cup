@@ -3,12 +3,14 @@ const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const ist = (iso: unknown) =>
   iso ? new Date(String(iso)).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' IST' : '';
+/** Justice Arena logo from the live site (email apps cannot load it from anywhere else). The alt text shows when pictures are blocked. */
+const LOGO = `<p style="margin:0 0 16px"><img src="https://www.justicearena.org/art/justice-arena.png" width="300" alt="JUSTICE ARENA" style="display:block;width:300px;max-width:100%;height:auto;border:0;color:#2ee53a;font-size:20px;font-weight:bold;letter-spacing:1px"></p>`;
 const wrap = (title: string, body: string, why = 'You get this email because your team registered.') => `<!doctype html><html><body style="margin:0;background:#0f1220;font-family:Arial,Helvetica,sans-serif;color:#e8ecf5">
-<div style="max-width:560px;margin:0 auto;padding:24px"><div style="background:#1a1f33;border:1px solid #2c3352;border-radius:8px;padding:24px">
+<div style="max-width:560px;margin:0 auto;padding:24px">${LOGO}<div style="background:#1a1f33;border:1px solid #2c3352;border-radius:8px;padding:24px">
 <h1 style="margin:0 0 12px;font-size:20px;color:#fff">${title}</h1>${body}</div>
 <p style="font-size:12px;color:#8a93ad;margin-top:12px">Community Free Fire tournament. Not affiliated with Garena. ${why}</p></div></body></html>`;
 const btn = (href: unknown, text: string) =>
-  `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#33c3f0;color:#04131c;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:6px;display:inline-block">${text}</a></p>`;
+  `<p style="margin:18px 0"><a href="${esc(href)}" style="background:#2ee53a;color:#04130a;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:6px;display:inline-block">${text}</a></p>`;
 /** Older payloads hold only the label ('3'); newer ones the name ('Group 3', 'Tier 1', 'Pair 2'). */
 export const groupText = (g: unknown) => (/^\d+$|^[A-Z]$/.test(String(g)) ? `Group ${g}` : String(g));
 /** '41 points', or a ClashSquad score ('2 game win(s)'). */
@@ -17,13 +19,13 @@ const p = (t: string) => `<p style="line-height:1.5;margin:0 0 10px">${t}</p>`;
 
 const small = (t: string) => `<p style="color:#8a93ad;font-size:13px;line-height:1.5;margin:0 0 10px">${t}</p>`;
 
-/** Login and password emails: Justice Arena name on top, greeting, one button, the link as text, sign-off. */
+/** Login and password emails: Justice Arena logo on top, greeting, one button, the link as text, sign-off. */
 function accountMail(m: { title: string; hello: string; lines: string[]; button?: { link: unknown; text: string; expiresAt?: unknown }; after?: string[]; why: string }) {
   const b = m.button;
   return (
     `<!doctype html><html><body style="margin:0;background:#0f1220;font-family:Arial,Helvetica,sans-serif;color:#e8ecf5">
 <div style="max-width:560px;margin:0 auto;padding:24px">
-<p style="margin:0 0 14px;font-size:20px;font-weight:bold;letter-spacing:1px"><span style="color:#2ee53a">JUSTICE</span> <span style="color:#ffffff">ARENA</span></p>
+${LOGO}
 <div style="background:#1a1f33;border:1px solid #2c3352;border-radius:8px;padding:24px">
 <h1 style="margin:0 0 14px;font-size:20px;color:#fff">${m.title}</h1>` +
     p(m.hello) +
