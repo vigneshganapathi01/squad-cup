@@ -16,3 +16,13 @@ test('login and password emails: Justice Arena in the subject, link twice, value
     if (!t.endsWith('changed')) assert.equal(html.split(link).length - 1, 2, `${t} shows the link as button and text`);
   }
 });
+
+test('every email subject starts with Justice Arena, and the email names the tournament', () => {
+  const d = { ...base, status: 'APPROVED', stage: 'Stage 1', group: '3', slot: 2, rank: 1, points: 40, outcome: 'Qualified', firstMatch: base.at, when: '27 Dec', match: 'Match 1', reason: 'x', answer: 'y' };
+  for (const t of ['team-registered', 'team-decision', 'wildcard-invite', 'stage-group', 'stage-result', 'tournament-reminder', 'match-moved', 'match-cancelled', 'complaint-update']) {
+    const { subject, html } = renderEmail(t, d);
+    assert.match(subject, /^Justice Arena: /, t);
+    assert.ok(!subject.includes('undefined') && !html.includes('undefined'), t);
+    assert.match(html, /\bCup\b/, `${t} names the tournament`);
+  }
+});

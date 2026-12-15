@@ -39,11 +39,18 @@ ${LOGO}
 }
 const CAPTAIN = 'You received this email because this address is registered as a team captain on Justice Arena.';
 
+const DECISION: Record<string, (team: unknown) => string> = {
+  APPROVED: (t) => `${t} is approved`,
+  WAITLIST: (t) => `${t} is on the waitlist`,
+  REJECTED: (t) => `${t} was not accepted`,
+  WITHDRAWN: (t) => `${t} has been withdrawn`,
+};
+
 export function renderEmail(template: string, d: Record<string, unknown>): { subject: string; html: string } {
   switch (template) {
     case 'team-registered':
       return {
-        subject: `${d.tournament}: ${d.teamName} is registered (Team ID ${d.code})`,
+        subject: `Justice Arena: ${d.teamName} is registered (Team ID ${d.code})`,
         html: wrap(
           'Your team is registered',
           p(`<b>${esc(d.teamName)}</b> is registered for <b>${esc(d.tournament)}</b>.`) +
@@ -108,36 +115,36 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
         s === 'REJECTED' ? 'was <b>not accepted</b>.' :
         s === 'WITHDRAWN' ? 'has been <b>withdrawn</b>.' : `is now ${esc(s.toLowerCase())}.`;
       return {
-        subject: `${d.tournament}: ${d.teamName} ${s === 'APPROVED' ? 'is approved ✅' : s.toLowerCase()}`,
-        html: wrap('Registration update', p(`Your team <b>${esc(d.teamName)}</b> (${esc(d.code)}) ${line}`) + (d.note ? p(`Note from the organiser: ${esc(d.note)}`) : '')),
+        subject: `Justice Arena: ${DECISION[s] ? DECISION[s](d.teamName) : `Update for ${d.teamName}`}`,
+        html: wrap('Registration update', small(esc(d.tournament)) + p(`Your team <b>${esc(d.teamName)}</b> (${esc(d.code)}) ${line}`) + (d.note ? p(`Note from the organiser: ${esc(d.note)}`) : '')),
       };
     }
     case 'wildcard-invite':
-      return { subject: `You are invited to ${d.tournament} as a Wild Card`, html: wrap('Wild Card invite', p(`You are invited to play <b>${esc(d.tournament)}</b> as a Wild Card team.`) + btn(d.link, 'Register your team') + p('<span style="color:#8a93ad;font-size:13px">This link is for your team only. Do not share it.</span>')) };
+      return { subject: `Justice Arena: You are invited to ${d.tournament} as a Wild Card`, html: wrap('Wild Card invite', p(`You are invited to play <b>${esc(d.tournament)}</b> as a Wild Card team.`) + btn(d.link, 'Register your team') + p('<span style="color:#8a93ad;font-size:13px">This link is for your team only. Do not share it.</span>')) };
     case 'stage-group':
       return {
-        subject: `${d.tournament}: ${d.stage}, ${groupText(d.group)}`,
-        html: wrap(`${esc(d.stage)}: your group`, p(`<b>${esc(d.team)}</b> plays in <b>${esc(groupText(d.group))}</b>, slot <b>${esc(d.slot)}</b>.`) + p(`First match: <b>${esc(ist(d.firstMatch))}</b>.`) + p('Check in on My Team before every match. The room ID and password appear there 15 minutes before the start. Never share them.')),
+        subject: `Justice Arena: Your group for ${d.stage} is ${groupText(d.group)}`,
+        html: wrap(`${esc(d.stage)}: your group`, small(esc(d.tournament)) + p(`<b>${esc(d.team)}</b> plays in <b>${esc(groupText(d.group))}</b>, slot <b>${esc(d.slot)}</b>.`) + p(`First match: <b>${esc(ist(d.firstMatch))}</b>.`) + p('Check in on My Team before every match. The room ID and password appear there 15 minutes before the start. Never share them.')),
       };
     case 'stage-result':
       return {
-        subject: `${d.tournament}: ${d.stage} result for ${d.team}`,
-        html: wrap(`${esc(d.stage)} result`, p(`<b>${esc(d.team)}</b> finished <b>#${esc(d.rank)}</b> with <b>${esc(scoreText(d))}</b>.`) + p(`<b>${esc(d.outcome)}</b>`)),
+        subject: `Justice Arena: ${d.stage} result for ${d.team}`,
+        html: wrap(`${esc(d.stage)} result`, small(esc(d.tournament)) + p(`<b>${esc(d.team)}</b> finished <b>#${esc(d.rank)}</b> with <b>${esc(scoreText(d))}</b>.`) + p(`<b>${esc(d.outcome)}</b>`)),
       };
     case 'tournament-reminder':
       return {
-        subject: `${d.tournament} starts ${d.when}`,
+        subject: `Justice Arena: ${d.tournament} starts ${d.when}`,
         html: wrap('The tournament starts soon', p(`<b>${esc(d.tournament)}</b> starts on <b>${esc(d.when)}</b>.`) + p(`Please check in on My Team before your first match and keep your players ready, <b>${esc(d.team)}</b>.`)),
       };
     case 'match-moved':
       return {
-        subject: `${d.tournament}: your match has a new time`,
-        html: wrap('Your match has moved', p(`<b>${esc(d.match)}</b> (${esc(d.team)}) now starts on <b>${esc(ist(d.at))}</b>.`) + p(`Reason: ${esc(d.reason)}`) + p('Please check in again on My Team before the new time. The room details will be new too.')),
+        subject: 'Justice Arena: Your match has a new time',
+        html: wrap('Your match has moved', small(esc(d.tournament)) + p(`<b>${esc(d.match)}</b> (${esc(d.team)}) now starts on <b>${esc(ist(d.at))}</b>.`) + p(`Reason: ${esc(d.reason)}`) + p('Please check in again on My Team before the new time. The room details will be new too.')),
       };
     case 'match-cancelled':
       return {
-        subject: `${d.tournament}: your match is cancelled`,
-        html: wrap('Your match is cancelled', p(`<b>${esc(d.match)}</b> (${esc(d.team)}) is cancelled.`) + p(`Reason: ${esc(d.reason)}`) + p('If it gets a new time, you will see it on My Team and in the schedule.')),
+        subject: 'Justice Arena: Your match is cancelled',
+        html: wrap('Your match is cancelled', small(esc(d.tournament)) + p(`<b>${esc(d.match)}</b> (${esc(d.team)}) is cancelled.`) + p(`Reason: ${esc(d.reason)}`) + p('If it gets a new time, you will see it on My Team and in the schedule.')),
       };
     case 'password-changed':
     case 'login-changed':
@@ -156,8 +163,8 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
       };
     case 'complaint-update':
       return {
-        subject: `${d.tournament}: answer to your complaint`,
-        html: wrap('Your complaint was checked', p(`Your complaint${d.match ? ` about <b>${esc(d.match)}</b>` : ''} has been checked.`) + p(`Answer from the organisers: ${esc(d.answer)}`) + p('Please check My Team for the result.')),
+        subject: 'Justice Arena: Answer to your complaint',
+        html: wrap('Your complaint was checked', small(esc(d.tournament)) + p(`Your complaint${d.match ? ` about <b>${esc(d.match)}</b>` : ''} has been checked.`) + p(`Answer from the organisers: ${esc(d.answer)}`) + p('Please check My Team for the result.')),
       };
     default:
       throw new Error(`Unknown email template ${template}`);
