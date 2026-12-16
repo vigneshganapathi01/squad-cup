@@ -195,15 +195,15 @@ function Fields({ s }: { s?: Staff }) {
   return (
     <>
       <label>
-        Name
+        Name *
         <input name="name" required minLength={2} maxLength={80} defaultValue={s?.name} autoComplete="off" />
       </label>
       <label>
-        Email
+        Email *
         <input name="email" type="email" required maxLength={191} defaultValue={s?.email} readOnly={s?.isSuper} autoComplete="off" />
       </label>
       <label>
-        Number
+        Number *
         <input name="mobile" type="tel" inputMode="numeric" required pattern="[6-9][0-9]{9}" title="10 digits starting 6–9" placeholder="10 digits" defaultValue={s?.mobile ?? ''} autoComplete="off" />
       </label>
     </>
