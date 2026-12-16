@@ -176,7 +176,7 @@ export function OverviewLive({ t, c }: { t: TournamentInfo; c: Competition }) {
                           </td>
                           <td>{r.booyahs}</td>
                           <td>{r.kills}</td>
-                          <td>
+                          <td className="pts">
                             <b>{scoreOf(r)}</b>
                           </td>
                         </tr>
@@ -212,7 +212,7 @@ export function OverviewLive({ t, c }: { t: TournamentInfo; c: Competition }) {
                 {best(k).length ? (
                   best(k).map((x, i) => (
                     <div key={x.team.id} className="prow">
-                      <span className="rk">{i + 1}</span>
+                      <span className={`rk${i ? '' : ' lead'}`}>{i + 1}</span>
                       <TeamName t={x.team} />
                       <b>
                         {x[k]} <span className="muted small">{unit}</span>

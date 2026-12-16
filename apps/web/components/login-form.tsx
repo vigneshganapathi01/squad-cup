@@ -54,7 +54,7 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
 
   if (kind === 'staff')
     return (
-      <div className="card" style={{ maxWidth: 420, margin: 'auto' }}>
+      <div className="card lit" style={{ maxWidth: 420, margin: 'auto' }}>
         <h1>Staff login</h1>
         {error ? <div className="errors">{error}</div> : null}
         <form onSubmit={submit}>
@@ -87,7 +87,7 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
     );
 
   return (
-    <div className="card glass" style={{ maxWidth: 420, margin: 'auto' }}>
+    <div className="card glass lit" style={{ maxWidth: 420, margin: 'auto' }}>
       <h1>My Team</h1>
       <p className="sub">Captains: use your email or Team ID. Managers: use your email or Manager ID, and see all your teams.</p>
       {error ? <div className="errors">{error}</div> : null}

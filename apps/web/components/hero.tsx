@@ -61,7 +61,7 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
   const startsLater = route === 'overview' && !started && !!t.startsAt && new Date(t.startsAt).getTime() > Date.now();
   const running = c?.stages.find((s) => s.status === 'published');
   const [label, cls] = running
-    ? [`${running.name} in progress`, 'b-live']
+    ? [`${running.name} in progress`, 'b-bad b-live']
     : started && c!.stages.every((s) => s.status === 'done') && c!.stages[c!.stages.length - 1].final
       ? ['Finished', 'b-ok']
       : t.regOpen
@@ -88,14 +88,6 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
         <div className="th-main">
           <div className="th-title">
             <h1>Justice Arena</h1>
-            {shown.length ? (
-              <span className="th-avs">
-                {shown.map((x) => (
-                  <Avatar key={x.code} name={x.name} logoUrl={x.logoUrl} size={26} />
-                ))}
-                {approved.length > 4 ? <em>+{approved.length - 4}</em> : null}
-              </span>
-            ) : null}
           </div>
           <div className="th-meta">
             <span>
@@ -114,6 +106,14 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
               </span>
             ) : null}
             <span className={`badge ${cls}`}>{label}</span>
+            {shown.length ? (
+              <span className="th-avs">
+                {shown.map((x) => (
+                  <Avatar key={x.code} name={x.name} logoUrl={x.logoUrl} size={26} />
+                ))}
+                {approved.length > 4 ? <em>+{approved.length - 4}</em> : null}
+              </span>
+            ) : null}
           </div>
         </div>
         <div className="th-side">

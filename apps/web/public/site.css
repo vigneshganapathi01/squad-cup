@@ -1,0 +1,179 @@
+/* Justice Arena: styles for the parts that only this site has (the V3 design files app.css and v3.css don't know them).
+   Colours come from the V3 variables in v3.css, so the parts always match the rest. */
+
+/* ---------- header logo ---------- */
+.frame>.top .brand img.ja-full{display:block;width:auto;height:auto;max-width:calc(100% - 24px);max-height:26px;object-fit:contain}
+.frame>.top .brand img.ja-icon{display:none;width:auto;height:26px;object-fit:contain}
+.frame>.top .brand:hover img{filter:drop-shadow(0 0 8px rgba(80,255,80,.35))}
+.logo{background-image:url(art/justice-arena-icon.png)!important}
+/* The built-in cup logo in the banner stands on its own, without a frame */
+html.v2 body #app .th-logo:not(:has(img)){border:0!important;background:url(art/india-cup.webp) center/contain no-repeat!important;box-shadow:none!important}
+html.v2 body #app .th-logo:not(:has(img)) svg{display:none!important}
+
+/* ---------- team logos uploaded by the teams ---------- */
+html body span.av.av-logo{background:transparent!important;box-shadow:none!important;border:0!important;clip-path:none!important;border-radius:6px!important;overflow:hidden}
+html body span.av.av-logo img{display:block;width:100%;height:100%;object-fit:contain;margin:0!important;border:0!important;border-radius:0!important}
+html.v2[data-mr] body #app :is(.avs,.th-avs)>.av.av-logo{background:var(--v2-s0)!important;border-radius:50%!important;box-shadow:0 0 0 2px var(--v2-s1),inset 0 0 0 1px var(--v2-line2)!important}
+
+/* ---------- overview: next match strip, partners ---------- */
+.nx-strip{position:relative;overflow:hidden;display:grid;grid-template-columns:auto 1px auto 1fr auto;align-items:center;gap:22px;padding:18px 24px;margin:6px 0 14px;border-radius:8px;text-decoration:none;color:var(--v2-ink);
+  background:linear-gradient(100deg,rgba(var(--v2-acc-rgb),.17),transparent 46%),var(--v2-s1);border:1px solid rgba(var(--v2-acc-rgb),.35);transition:border-color .2s}
+.nx-strip:hover{border-color:rgba(var(--v2-acc-rgb),.7)}
+.nx-tag{font:500 11px/1.3 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--v2-acc)}
+.nx-tag b{display:block;margin-top:4px;color:#fff;font-size:13px;font-weight:500;letter-spacing:.06em}
+.nx-sep{width:1px;height:44px;background:var(--v2-line2)}
+.nx-time{font:500 30px/1 var(--num);color:#fff;white-space:nowrap}
+.nx-when{display:flex;flex-direction:column;gap:5px;min-width:0}
+.nx-when b{font:500 14px/1.2 var(--display);text-transform:uppercase;letter-spacing:.05em}
+.nx-when span{font-size:12px;color:var(--v2-ink2)}
+.nx-when span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--v2-win);box-shadow:0 0 8px var(--v2-win)}
+.nx-go{font:500 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--v2-acc);white-space:nowrap}
+.sp-strip{display:flex;align-items:center;gap:12px;margin:18px 0 6px;padding:14px 18px;overflow-x:auto;scrollbar-width:none}
+.sp-strip>span{flex:none;font:500 10.5px/1 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--v2-mute);padding-right:12px;border-right:1px solid var(--v2-line2)}
+.sp-strip a,.sp-strip div{flex:none;display:flex;align-items:center;gap:10px;padding:6px 12px;text-decoration:none;color:var(--v2-ink2)!important;font:500 12px/1 var(--display);letter-spacing:.06em}
+.sp-strip a:hover{color:#fff!important}
+.sp-strip img{height:28px;width:auto;max-width:90px;object-fit:contain}
+@media (max-width:760px){.nx-strip{grid-template-columns:1fr auto;gap:10px 16px;padding:16px}.nx-sep,.nx-go{display:none}.nx-time{font-size:24px}}
+
+/* ---------- matches page: title and Upcoming / Finished / All ---------- */
+.sch-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.sch-head h1{margin:0!important}
+.crumb{font:500 11px/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--v2-mute);margin-bottom:8px}
+.crumb b{color:var(--v2-acc);font-weight:500}
+.seg2{display:inline-flex;max-width:100%;padding:3px;gap:2px;border-radius:8px;background:var(--v2-s1);border:1px solid var(--v2-line);overflow-x:auto;scrollbar-width:none}
+.seg2 a{padding:10px 14px;border-radius:6px;text-decoration:none;color:var(--v2-ink2);font:500 11.5px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.seg2 a:hover{color:#fff}
+html.v2 body #app .seg2 a.on{background:var(--v2-acc);color:var(--v2-acc-ink)}
+/* A live match is one wide strip; the matches around it keep their columns */
+html.v2[data-mr] body #app .page-body .grid.g3:has(>.mcard.is-live){grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))!important}
+html.v2[data-mr] body #app .grid>.mcard.is-live{grid-column:1/-1}
+
+/* ---------- match result: team logo on the podium ---------- */
+.mh-logo .av{width:56px!important;height:56px!important;border-radius:12px!important}
+.mh-pod .p1 .mh-logo .av{width:76px!important;height:76px!important;border-radius:16px!important}
+
+/* ---------- login: answer to "forgot password" ---------- */
+.reset-msg{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0!important;font-size:14px;line-height:1.45}
+.reset-msg.yes,.reset-msg.no{padding:10px 12px;border-radius:8px;border:1px solid rgba(var(--v2-win-rgb),.45);background:rgba(var(--v2-win-rgb),.1);color:var(--v2-ink)}
+.reset-msg.no{border-color:rgba(var(--v2-loss-rgb),.5);background:rgba(var(--v2-loss-rgb),.12)}
+.reset-msg b{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--v2-win);color:#04130a;font:700 13px/1 Arial,sans-serif}
+.reset-msg.no b{background:var(--v2-loss);color:#fff}
+
+/* ---------- registration: logo, Captain or Manager; the manager's team switcher ---------- */
+.logo-field{display:flex;align-items:center;gap:14px;margin:0 0 10px}
+.logo-field>div{flex:1;min-width:0}
+.logo-field input[type=file]{width:100%}
+.logo-field .set-logo{flex:none;border-radius:8px;font-size:12px}
+.role-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px;padding:0;border:0;min-width:0}
+.role-pick legend{padding:0;margin:0 0 6px;font:500 13px var(--display);text-transform:uppercase;letter-spacing:.04em;color:var(--v2-ink)}
+.role-pick label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px;border:1px solid var(--v2-line2);border-radius:8px;cursor:pointer;text-transform:none;letter-spacing:0;background:var(--v2-s1)}
+.role-pick label:hover{border-color:rgba(var(--v2-acc-rgb),.45)}
+.role-pick label.on{border-color:var(--v2-acc);background:rgba(var(--v2-acc-rgb),.1)}
+.role-pick label:focus-within{outline:2px solid var(--v2-acc);outline-offset:2px}
+.role-pick input{width:auto;margin:3px 0 0;flex:none;accent-color:var(--v2-acc)}
+.role-pick b{display:block;font-size:15px;font-weight:500;color:var(--v2-ink)}
+.role-pick small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.35;color:var(--v2-ink2)}
+.team-switch{margin:0 0 14px}
+
+/* ---------- admin: dashboard charts ---------- */
+.an-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:16px}
+.an-grid>.card{min-width:0}
+.an-bars{display:flex;align-items:flex-end;justify-content:space-around;gap:14px;height:210px;padding:10px 6px 0}
+.an-bar{flex:1;min-width:0;max-width:64px;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%;justify-content:flex-end}
+.an-bar i{display:block;width:100%;min-height:6px;border-radius:4px 4px 0 0;background:linear-gradient(180deg,var(--v2-acc),color-mix(in srgb,var(--v2-acc) 35%,var(--v2-s1)))}
+.an-bar:nth-child(n+2) i{opacity:.82}.an-bar:nth-child(n+3) i{opacity:.68}.an-bar:nth-child(n+4) i{opacity:.55}.an-bar:nth-child(n+5) i{opacity:.45}
+.an-bar b{font:500 14px/1 var(--num);color:#fff}
+.an-bar span{font:500 10px/1.15 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--v2-ink2);text-align:center;max-width:100%;min-height:2.3em}
+.an-spark{display:flex;align-items:flex-end;gap:3px;height:120px;padding-top:8px}
+.an-spark i{flex:1;min-height:3px;border-radius:2px 2px 0 0;background:rgba(var(--v2-win-rgb),.5)}
+.an-spark i:hover{background:var(--v2-win)}
+.an-kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.an-kv div{padding:10px;border-radius:8px;background:var(--v2-s2);border:1px solid var(--v2-line)}
+.an-kv b{display:block;font:500 18px/1.1 var(--num);color:#fff}
+.an-kv span{font:500 10px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--v2-mute)}
+@media (max-width:900px){.an-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.an-bars{gap:6px;height:180px}.an-bar span{font-size:8.5px}.an-kv b{font-size:15px}}
+
+/* ---------- admin: result screenshots, Admins page ---------- */
+.m-shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.m-shots .cmp-shot .btn{margin-top:6px}
+.staff-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.staff-list{margin-top:16px;overflow-x:auto}
+
+/* ---------- overview: stage path, groups, quick links ---------- */
+html.v2 body #app .ov-stage{padding:14px 16px;border:1px solid var(--v2-line);border-radius:8px;background:var(--v2-s1);box-shadow:none}
+html.v2 body #app .ov-stage:hover{border-color:rgba(var(--v2-acc-rgb),.5)}
+html.v2 body #app .ov-stage.is-cur{border-color:rgba(var(--v2-acc-rgb),.28);background:linear-gradient(112deg,rgba(var(--v2-acc-rgb),.15),transparent 60%),var(--v2-s1)}
+html.v2 body #app .ov-stage>b{font:500 16px/1.25 var(--display);text-transform:uppercase;letter-spacing:.04em;color:#fff}
+html.v2 body #app .ov-step{font:500 11px/1.3 var(--display);letter-spacing:.12em;color:var(--v2-acc)}
+html.v2 body #app .ov-arrow{background:var(--v2-line2)}
+html.v2 body #app .ov-arrow::after{border-left-color:var(--v2-line2)}
+html.v2 body #app .ov-more{font:500 12px/1 var(--display);letter-spacing:.08em;color:var(--v2-acc)}
+html.v2 body #app .ov-group{border:1px solid var(--v2-line);border-radius:8px;background:var(--v2-s1)}
+html.v2 body #app .ov-group:hover{border-color:rgba(var(--v2-acc-rgb),.45)}
+html.v2 body #app .ov-group>.row b{font:500 14px/1.2 var(--display);text-transform:uppercase;letter-spacing:.05em;color:#fff}
+html.v2 body #app .ov-links{padding:4px 0}
+html.v2 body #app .ov-links a{border-bottom-color:var(--v2-line);color:var(--v2-ink)}
+html.v2 body #app .ov-links b{font-weight:500}
+html.v2 body #app .ov-links i{color:var(--v2-acc)}
+
+/* ---------- fixes after the first look ---------- */
+html.v2 body #app .page-body>.grid.ov>div:first-child>.ov-head:first-child,html.v2 body #app .page-body>.grid.ov>div:last-child>h2:first-child{margin-top:22px!important}
+@media(min-width:701px){html.v2 body.is-admin .side a>span{letter-spacing:.02em!important}}
+/* Admins list: the table rules of the Teams page (by column number) don't fit it */
+html.v2[data-mr] body.is-admin #app .page-body>.staff-list tbody td:first-child{width:auto!important;white-space:nowrap;text-align:left}
+html.v2[data-mr] body.is-admin #app .page-body>.staff-list tbody td:nth-child(2){font:500 13px var(--display)!important;letter-spacing:.02em;color:#fff!important}
+html.v2[data-mr] body.is-admin #app .page-body>.staff-list tbody td:nth-child(4){font-family:var(--num)!important}
+/* Other admin lists with the same wrapper (Activity log): the first column is a date, not a slot number */
+html.v2[data-mr] body.is-admin #app .page-body>.log-list tbody td:first-child{width:auto!important;white-space:nowrap;text-align:left;font-size:12px!important}
+html.v2[data-mr] body.is-admin #app .page-body>.log-list tbody td:nth-child(2){font-family:inherit!important;font-size:12.5px!important;letter-spacing:0;color:var(--v2-ink2)!important}
+/* A pop-up opens inside the page area: lift that area above the top bar and the menus while one is open */
+html.reg-popup body #app .page-body,html body #app .page-body:has(.ask-pop){z-index:200}
+html.reg-popup body .frame>main,html body .frame>main:has(.ask-pop){position:relative;z-index:200}
+
+/* Match result: each team is its own block, so only the first block (the winner) keeps the gold row */
+html.v2[data-mr] body #app .card.lb .res-table tbody.res-grp:not(:nth-child(2)) tr>td{background:none!important;border-color:var(--v2-line)!important;clip-path:none!important}
+html.v2[data-mr] body #app .card.lb .res-table tbody.res-grp:not(:nth-child(2)) td.rk{color:var(--v2-ink2)!important}
+html.v2[data-mr] body #app .card.lb .res-table tbody.res-grp:not(:nth-child(2)) td.rk::before{background:var(--v2-s3)!important}
+/* Admin cards that follow each other keep a gap; a card with only a title row (Settings, Registration) has no empty strip */
+html.v2 body.is-admin #app .page-body>.card+:is(.card,.grid){margin-top:16px}
+html.v2[data-mr] body.is-admin #app .card:not(.lb):has(>.row.between:only-child){padding:0!important}
+html.v2[data-mr] body.is-admin #app .card:not(.lb)>.row.between:only-child{margin:0!important;padding:16px 20px!important;border:0!important;border-radius:inherit}
+
+/* Phone header: the state line is plain text, not the green ".ok" message box */
+.m-t>span.ok{background:none;border:0;border-radius:0;padding:0}
+/* Phone bottom menu before the tournament starts: no Matches and Standings yet (same as the desktop menu) */
+@media(max-width:700px){html.pre-start body .frame>.rail>a:is([data-r="groups"],[data-r="schedule"],[data-r="leaderboard"]){display:none!important}}
+/* The status on a team button must be readable on any button colour */
+html.v2[data-mr] body #app .team-switch .btn .badge{background:rgba(0,0,0,.78)!important;color:#fff!important;border:0!important;box-shadow:none!important;text-shadow:none!important}
+@media(max-width:700px){html.v2 body #app .page-body>.row+.team-switch{margin-top:12px}}
+html.v2 body:not(.is-admin) #app .row.between+.card{margin-top:14px}
+/* Small laptops and tablets have the narrow menu (icons only): show the icon logo there */
+@media(min-width:701px) and (max-width:1199px){.frame>.top .brand img.ja-full{display:none}.frame>.top .brand img.ja-icon{display:block;height:auto;width:42px}}
+/* Tables that scroll sideways: a thin dark scrollbar instead of the white one */
+html.v2 body #app .tw{scrollbar-width:thin;scrollbar-color:rgba(var(--v2-acc-rgb),.45) transparent}
+/* Bracket poster: the big title stays centred (V3's general h2 rule moved it to the edge) */
+html.v2 body #app .lx-title{text-align:center!important;margin:0 auto 18px!important;padding:0 20px!important}
+/* Admin dashboard banner on narrower screens: the character stands beside the text, not behind it */
+@media(max-width:1199px){html.v2[data-mr] body.is-admin #app .dash-head{--cx:262px}}
+@media(min-width:901px) and (max-width:1040px){html.v2[data-mr] body.is-admin #app .dash-head{--cx:calc(100% - 235px)}}
+/* Settings: "Number of stages" has a two-line label; keep its box level with the one beside it */
+html.v2 body.is-admin #app .pf:has(input[aria-label="Number of stages"]){align-items:end}
+/* Upload screenshots: the team box sits under the team name, inside its own column */
+html.v2 body #app .ocr-table td.ocr-tcell select{display:block;margin:4px 0}
+
+/* Dashboard banner: an uploaded picture replaces the character (super admin → Dashboard banner) */
+html.v2[data-mr] body.is-admin #app .dash-head.has-pic::after{display:none!important}
+html.v2[data-mr] body.is-admin #app .dash-head.has-pic::before{display:block!important;z-index:0!important;-webkit-mask:none!important;mask:none!important;background:linear-gradient(90deg,rgba(8,12,18,.86),rgba(8,12,18,.5) 45%,rgba(8,12,18,.2))!important}
+.dash-head .dash-pic{position:absolute!important;inset:0;z-index:-1!important;width:100%;height:100%;max-width:none;object-fit:cover}
+.bn-card{margin-top:16px}
+.bn-card label.btn{cursor:pointer;position:relative}
+.bn-card label.btn input{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.bn-card label.btn:focus-within{outline:2px solid currentColor;outline-offset:2px}
+.bn-card label.off{opacity:.5;pointer-events:none}
+.bn-prev{display:grid;place-items:center;aspect-ratio:16/3;width:100%;max-width:640px;margin:10px 0;border:1px solid rgba(255,255,255,.12);border-radius:8px;overflow:hidden;background:rgba(255,255,255,.04);font-size:12.5px;color:#9aa3b2}
+.bn-prev img{width:100%;height:100%;object-fit:cover}
+.bn-row{display:grid;grid-template-columns:minmax(0,1fr) 200px 215px;gap:16px;align-items:center;padding:12px 0;border-top:1px solid rgba(255,255,255,.08)}
+.bn-row .bn-prev{margin:0}
+.bn-who{overflow-wrap:anywhere}
+@media(max-width:900px){.bn-row{grid-template-columns:1fr;gap:10px}}

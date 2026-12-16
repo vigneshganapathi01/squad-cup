@@ -46,6 +46,8 @@ export async function uploadShot(matchId: string, file: File) {
   fd.append('file', await fitImage(file, 1280, 1280, false), 'result.jpg');
   return api<{ id: string }>(`/admin/matches/${matchId}/screenshots`, { method: 'POST', body: fd });
 }
+/** A dashboard banner: wide enough for big screens. */
+export const bannerFile = (file: File) => fitImage(file, 1920, 1080, false);
 export const logoFile = (file: File) => fitImage(file, 320, 320, true);
 
 const MAX_TEAM_LOGO = 100 * 1024;

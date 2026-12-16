@@ -1,6 +1,7 @@
 'use client';
 import { FormEvent, useEffect, useState } from 'react';
 import { api, ApiError, mediaSrc } from '@/lib/api';
+import { scrollTop } from './v3-look';
 import type { Competition } from '@/lib/competition';
 import { RULES_FAIR, RULES_MATCH } from '@/lib/rules';
 import { IMAGE_TYPES, logoFile, uploadMedia } from '@/lib/upload';
@@ -26,6 +27,8 @@ export interface StaffTournament {
   rulesFair: string | null;
   notifyPaused: boolean;
   logoUrl: string | null;
+  /** This person's dashboard banner, else the one for everyone (null = the standard picture). */
+  bannerUrl: string | null;
 }
 
 /** <input type="datetime-local"> wants local time without a zone; the API takes ISO. */
@@ -66,7 +69,7 @@ export function Settings({ t, onSaved }: { t: StaffTournament; onSaved: () => vo
       setMsg({ ok: false, text: err instanceof ApiError ? err.message : 'Could not save.' });
     } finally {
       setBusy(false);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      scrollTop();
     }
   }
   const patch = (body: Record<string, unknown>, done: string) => run(() => api(`/admin/tournaments/${t.id}`, { method: 'PATCH', json: body }), done);

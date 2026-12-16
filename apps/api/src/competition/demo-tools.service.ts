@@ -114,7 +114,7 @@ export class DemoToolsService {
         const order = [...teams].sort(() => Math.random() - 0.5);
         rows = order.map((teamId, i) => ({ teamId, place: i + 1, kills: Math.max(0, rnd(10) - Math.floor(i / 3)) }));
       }
-      await this.c.saveResults(p, id, rows, true, 'manual');
+      await this.c.saveResults(p, id, rows, true, 'manual', true); // made-up results have no screenshot
       done++;
     }
     await this.audit.log(p, { action: 'demo.simulated', entity: 'stage', entityId: stageId, summary: `${st.name}: ${done} matches` });

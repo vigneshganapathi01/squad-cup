@@ -34,9 +34,12 @@ model User {
   failedLogins Int       @default(0) @map("failed_logins")
   lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
   lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  /// This person's own dashboard banner (null = the one for everyone).
+  bannerId     String?   @map("banner_id") @db.Char(36)
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  banner              Media?            @relation(fields: [bannerId], references: [id], onDelete: SetNull)
   roles               UserRole[]
   refreshTokens       RefreshToken[]
   actionTokens        ActionToken[]
@@ -252,6 +255,8 @@ model Tournament {
   /// Holds automatic WhatsApp messages in the queue while true.
   notifyPaused     Boolean          @default(false) @map("notify_paused")
   logoId           String?          @map("logo_id") @db.Char(36)
+  /// Dashboard banner for every staff member without their own (null = the standard picture).
+  bannerId         String?          @map("banner_id") @db.Char(36)
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -267,6 +272,7 @@ model Tournament {
   ads             Ad[]
   complaints      Complaint[]
   logo            Media?           @relation("TournamentLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  banner          Media?           @relation("TournamentBanner", fields: [bannerId], references: [id], onDelete: SetNull)
   media           Media[]          @relation("TournamentMedia")
   sponsors        Sponsor[]
 
@@ -863,6 +869,8 @@ model Media {
   tournament Tournament   @relation("TournamentMedia", fields: [tournamentId], references: [id], onDelete: Cascade)
   match      Match?       @relation(fields: [matchId], references: [id], onDelete: Cascade)
   logoOf     Tournament[] @relation("TournamentLogo")
+  bannerOf   Tournament[] @relation("TournamentBanner")
+  bannerUser User[]
   ads        Ad[]
   sponsors   Sponsor[]
 

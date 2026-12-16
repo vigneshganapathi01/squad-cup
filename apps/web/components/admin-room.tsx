@@ -136,7 +136,7 @@ export function AdminRoom({ tournamentId, canApprove }: { tournamentId: string; 
             <h3 style={{ margin: 0 }}>
               {st.name} · {gLabel(g)} · {st.kind === 'cs' ? `Game ${m.no} of up to ${st.bestOf ?? 1}` : `Match ${m.no} · ${m.map}`} · {when(m.scheduledAt)}
             </h3>
-            <span className={`badge ${m.status === 'LIVE' ? 'b-live' : 'b-warn'}`}>
+            <span className={`badge ${m.status === 'LIVE' ? 'b-bad b-live' : 'b-warn'}`}>
               {m.resultStatus !== 'NONE' && !m.cancelReason ? RESULT_LABEL[m.resultStatus] : statusText(m)}
             </span>
           </div>

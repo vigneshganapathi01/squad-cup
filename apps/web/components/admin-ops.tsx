@@ -108,7 +108,7 @@ export function AdminLog() {
     <>
       <h1>Activity log</h1>
       <p className="sub">The last 300 changes, newest first.</p>
-      <div className="tw">
+      <div className="tw log-list">
         <table>
           <thead>
             <tr>

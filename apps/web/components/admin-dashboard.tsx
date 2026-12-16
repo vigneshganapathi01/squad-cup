@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { api } from '@/lib/api';
+import { api, mediaSrc } from '@/lib/api';
 import { RESULT_LABEL, scoreOf, statusText, when, type CGroup, type CMatch, type Competition, type CStage } from '@/lib/competition';
 import { fmtDate } from '@/lib/look';
 import type { AdminView } from './admin-nav';
@@ -196,7 +196,9 @@ export function AdminDashboard({ t, n, go }: { t: StaffTournament; n: AdminCount
 
   return (
     <>
-      <div className="dash-head">
+      <div className={`dash-head${t.bannerUrl ? ' has-pic' : ''}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {t.bannerUrl ? <img className="dash-pic" src={mediaSrc(t.bannerUrl)} alt="" /> : null}
         <div>
           <div className="eyebrow">{hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening'}</div>
           <h1>Dashboard</h1>
@@ -300,7 +302,7 @@ export function AdminDashboard({ t, n, go }: { t: StaffTournament; n: AdminCount
                 <span className="tl-n">
                   {roomName(g)} · {x.kind === 'cs' ? 'Game' : 'Match'} {m.no} <span className="muted small">{m.map}</span>
                 </span>
-                <span className={`badge ${m.status === 'LIVE' ? 'b-live' : 'b-warn'}`}>
+                <span className={`badge ${m.status === 'LIVE' ? 'b-bad b-live' : 'b-warn'}`}>
                   {m.resultStatus === 'NONE' ? statusText(m) : RESULT_LABEL[m.resultStatus]}
                 </span>
               </a>

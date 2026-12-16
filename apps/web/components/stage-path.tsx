@@ -30,7 +30,7 @@ export function StagePath({ t }: { t: TournamentInfo }) {
           st?.status === 'done'
             ? ['Finished', 'b-ok']
             : st?.status === 'published'
-              ? ['Live now', 'b-live']
+              ? ['Live now', 'b-bad b-live']
               : i === firstOpen
                 ? ['Up next', 'b-acc']
                 : ['Coming soon', ''];

@@ -141,13 +141,15 @@ export class TournamentsService {
       select: {
         id: true, slug: true, name: true, status: true, capacity: true, wildcardSlots: true, regOpen: true, gameId: true,
         organiser: true, prizePool: true, regOpensAt: true, regClosesAt: true, startsAt: true, rules: true,
-        rulesMatch: true, rulesFair: true, notifyPaused: true, logoId: true,
+        rulesMatch: true, rulesFair: true, notifyPaused: true, logoId: true, bannerId: true,
       },
     });
+    const me = await this.prisma.user.findUnique({ where: { id: p.id }, select: { bannerId: true } });
     // Show only tournaments this staff member has any role in.
     return all
       .filter((t) => [...p.grants.values()].some((scopes) => scopes.has('*') || scopes.has(t.id)))
-      .map(({ logoId, ...t }) => ({ ...t, logoUrl: mediaPath(logoId) }));
+      // The dashboard banner: this person's own, else the one for everyone.
+      .map(({ logoId, bannerId, ...t }) => ({ ...t, logoUrl: mediaPath(logoId), bannerUrl: mediaPath(me?.bannerId ?? bannerId) }));
   }
 
   async create(p: Principal, input: TournamentInput) {

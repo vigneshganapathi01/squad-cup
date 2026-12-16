@@ -214,7 +214,7 @@ function Roadmap({ c }: { c: Competition }) {
                   <td>{p.kind === 'cs' ? `Best of ${p.bestOf ?? 1}` : p.matches}</td>
                   <td>
                     {st ? (
-                      <span className={`badge ${st.status === 'done' ? 'b-ok' : st.status === 'published' ? 'b-live' : 'b-warn'}`}>
+                      <span className={`badge ${st.status === 'done' ? 'b-ok' : st.status === 'published' ? 'b-bad b-live' : 'b-warn'}`}>
                         {st.status === 'published' ? 'running' : st.status}
                       </span>
                     ) : (
@@ -250,7 +250,7 @@ function StageCard({
       <div className="row between">
         <h3 style={{ margin: 0 }}>
           {st.name}{' '}
-          <span className={`badge ${st.status === 'done' ? 'b-ok' : st.status === 'published' ? 'b-live' : 'b-warn'}`}>
+          <span className={`badge ${st.status === 'done' ? 'b-ok' : st.status === 'published' ? 'b-bad b-live' : 'b-warn'}`}>
             {st.status === 'published' ? 'running' : st.status}
           </span>
         </h3>

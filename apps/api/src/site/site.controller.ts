@@ -32,6 +32,7 @@ const sponsorSchema = z
   .object({ name: z.string().trim().min(1, 'Give the sponsor a name').max(40), logoId: id, linkUrl: https.optional(), isActive: z.boolean().default(true) })
   .strict();
 const changeSchema = z.object({ isActive: z.boolean(), move: z.union([z.literal(-1), z.literal(1)]) }).partial().strict();
+const bannerSchema = z.object({ userId: id.nullable(), mediaId: id.nullable() }).strict();
 type Change = z.infer<typeof changeSchema>;
 
 @Controller()
@@ -70,6 +71,18 @@ export class SiteController {
   @Put('admin/tournaments/:id/logo')
   logo(@CurrentPrincipal() p: Principal, @Param('id') tid: string, @Body(new ZodPipe(z.object({ mediaId: id.nullable() }).strict())) b: { mediaId: string | null }) {
     return this.site.setLogo(p, tid, b.mediaId);
+  }
+
+  @RequirePermissions('staff.manage')
+  @Get('admin/tournaments/:id/banners')
+  banners(@CurrentPrincipal() p: Principal, @Param('id') tid: string) {
+    return this.site.banners(p, tid);
+  }
+
+  @RequirePermissions('staff.manage')
+  @Put('admin/tournaments/:id/banners')
+  setBanner(@CurrentPrincipal() p: Principal, @Param('id') tid: string, @Body(new ZodPipe(bannerSchema)) b: z.infer<typeof bannerSchema>) {
+    return this.site.setBanner(p, tid, b.userId, b.mediaId);
   }
 
   @RequirePermissions('announcement.publish')

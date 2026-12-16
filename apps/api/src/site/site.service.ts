@@ -14,6 +14,9 @@ const MAX_SHOT_BYTES = 200 * 1024 * 1024;
 export const MAX_ADS = 6;
 export const MAX_SPONSORS = 6;
 
+/** Files no ad, sponsor, logo or banner uses: only these may be deleted. */
+const UNUSED = { ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} }, bannerOf: { none: {} }, bannerUser: { none: {} } };
+
 const MB = (n: number) => `${Math.round(n / 1024 / 1024)} MB`;
 
 /** The real file type, from its first bytes (never the name or the browser's label). */
@@ -71,7 +74,7 @@ export class SiteService {
     // Files nobody used within a day (the form was closed before saving) are removed.
     const logos = await this.prisma.team.findMany({ where: { tournamentId, logoKey: { not: null } }, select: { logoKey: true } });
     await this.prisma.media.deleteMany({
-      where: { id: { notIn: logos.map((x) => x.logoKey!) }, tournamentId, isPublic: true, createdAt: { lt: new Date(Date.now() - 86_400_000) }, ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} } },
+      where: { id: { notIn: logos.map((x) => x.logoKey!) }, tournamentId, isPublic: true, createdAt: { lt: new Date(Date.now() - 86_400_000) }, ...UNUSED },
     });
     const m = await this.store(tournamentId, file, true, !can(p, 'announcement.publish', tournamentId));
     return { id: m.id, kind: m.mime.startsWith('video/') ? 'video' : 'image', url: mediaPath(m.id) };
@@ -91,7 +94,7 @@ export class SiteService {
   }
 
   private async drop(mediaId: string | null) {
-    if (mediaId) await this.prisma.media.deleteMany({ where: { id: mediaId, ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} } } });
+    if (mediaId) await this.prisma.media.deleteMany({ where: { id: mediaId, ...UNUSED } });
   }
 
   // ---------------------------------------------------------------- tournament logo
@@ -104,6 +107,46 @@ export class SiteService {
     if (t.logoId !== mediaId) await this.drop(t.logoId);
     await this.audit.log(p, { action: mediaId ? 'logo.updated' : 'logo.removed', entity: 'tournament', entityId: tournamentId, summary: t.name });
     return { logoUrl: mediaPath(mediaId) };
+  }
+
+  // ---------------------------------------------------------------- dashboard banners (super admin only)
+  async banners(p: Principal, tournamentId: string) {
+    if (!can(p, 'staff.manage')) throw new ForbiddenException('Only the super admin can do this');
+    const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId }, select: { bannerId: true } });
+    if (!t) throw new NotFoundException('Tournament not found');
+    const users = await this.prisma.user.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, code: true, name: true, email: true, bannerId: true, roles: { select: { roleId: true } } },
+    });
+    return {
+      everyone: mediaPath(t.bannerId),
+      people: users.map(({ roles, bannerId, ...u }) => ({ ...u, isSuper: roles.some((r) => r.roleId === 'super_admin'), bannerUrl: mediaPath(bannerId) })),
+    };
+  }
+
+  /** userId null = the banner for everyone; mediaId null = take the banner away. */
+  async setBanner(p: Principal, tournamentId: string, userId: string | null, mediaId: string | null) {
+    const before = await this.banners(p, tournamentId);
+    const who = userId ? before.people.find((x) => x.id === userId) : null;
+    if (userId && !who) throw new NotFoundException('Admin not found');
+    if (mediaId) await this.own(tournamentId, mediaId, true);
+    let old: string | null;
+    if (userId) {
+      old = (await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { bannerId: true } })).bannerId;
+      await this.prisma.user.update({ where: { id: userId }, data: { bannerId: mediaId } });
+    } else {
+      old = (await this.prisma.tournament.findUniqueOrThrow({ where: { id: tournamentId }, select: { bannerId: true } })).bannerId;
+      await this.prisma.tournament.update({ where: { id: tournamentId }, data: { bannerId: mediaId } });
+    }
+    if (old !== mediaId) await this.drop(old);
+    await this.audit.log(p, {
+      action: mediaId ? 'banner.updated' : 'banner.removed',
+      entity: userId ? 'user' : 'tournament',
+      entityId: userId ?? tournamentId,
+      summary: who ? `${who.code ?? ''} ${who.name}`.trim() : 'All admins',
+    });
+    return this.banners(p, tournamentId);
   }
 
   // ---------------------------------------------------------------- ads

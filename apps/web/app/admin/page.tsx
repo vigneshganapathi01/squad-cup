@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, logout, mediaSrc } from '@/lib/api';
+import { scrollTop } from '@/components/v3-look';
 import { ADMIN_ICON } from '@/lib/icons';
 import { Avatar, Errors, StatusBadge } from '@/lib/look';
 import { OcrUpload } from '@/components/ocr-upload';
@@ -12,6 +13,7 @@ import { AdminRoom, AdminResults } from '@/components/admin-room';
 import { AdminAds } from '@/components/admin-ads';
 import { AdminDashboard, type AdminCounts } from '@/components/admin-dashboard';
 import { ADMIN_NAV, VIEW_NEEDS, type AdminView } from '@/components/admin-nav';
+import { AdminBanner } from '@/components/admin-banner';
 import { AdminStaff } from '@/components/admin-staff';
 import { AdminComplaints, AdminLog, downloadCsv } from '@/components/admin-ops';
 import { Settings, type StaffTournament } from '@/components/admin-settings';
@@ -63,7 +65,7 @@ export default function AdminPage() {
   function go(v: AdminView) {
     setFix(null);
     setView(v);
-    window.scrollTo(0, 0);
+    scrollTop();
   }
 
   if (state === 'login')
@@ -142,6 +144,7 @@ export default function AdminPage() {
         </div>
       </aside>
       <div className="admin-main">
+        <div className="page-body">
         {view === 'dashboard' ? (
           <AdminDashboard key={t.id} t={t} n={counts} go={go} />
         ) : view === 'teams' ? (
@@ -167,6 +170,8 @@ export default function AdminPage() {
           />
         ) : view === 'admins' && allowed('admins') ? (
           <AdminStaff />
+        ) : view === 'banner' && allowed('banner') ? (
+          <AdminBanner key={t.id} tournamentId={t.id} onSaved={reload} />
         ) : view === 'ads' && allowed('ads') ? (
           <AdminAds tournamentId={t.id} />
         ) : view === 'log' ? (
@@ -183,6 +188,7 @@ export default function AdminPage() {
         ) : (
           <OcrUpload tournamentId={t.id} />
         )}
+        </div>
       </div>
     </div>
   );

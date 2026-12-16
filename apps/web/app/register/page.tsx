@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Countdown } from '@/components/hero';
 import { PublicPage } from '@/components/public-page';
 import { Registered } from '@/components/registered';
+import { scrollTop } from '@/components/v3-look';
 import { TeamForm } from '@/components/team-form';
 import { api } from '@/lib/api';
 import { fmtDate, fmtTime } from '@/lib/look';
@@ -115,7 +116,7 @@ export default function RegisterPage() {
   const { data: t } = useT();
   const [done, setDone] = useState<RegisterResult | null>(null);
   useEffect(() => {
-    if (done) window.scrollTo(0, 0);
+    if (done) scrollTop();
   }, [done]);
   // After sending, the demo shows only the "in review" card (its own #/registered page, without the header).
   if (done && t) return <Registered r={done} tournamentName={t.name} />;
