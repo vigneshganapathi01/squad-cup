@@ -954,7 +954,7 @@ function hero(route) {
         <div class="th-meta"><span>${IC.pad} Free Fire</span><span>${IC.users} ${usedSlots()}/${S.settings.slots} Teams (4v4 squad)</span><span>${IC.cup} ${esc(fmt)}</span>${S.settings.startDate ? `<span>${IC.cal} ${fmtDate(S.settings.startDate)}</span>` : ''}<span class="badge ${cls}">${esc(label)}</span></div>
       </div>
       <div class="th-side">${S.settings.organiser ? `<div class="th-org"><span>Organized by</span>${tlogo('org-logo')}<b>${esc(S.settings.organiser)}</b></div>` : ''}
-        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
+        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
     </div>
     <div class="th-stats">
       <div>${IC.coin}<b>${esc(S.settings.prize || 'Free')}</b><span>Prize pool</span></div>
@@ -1481,7 +1481,7 @@ function viewAds() {
     <div class="ad-acts"><button class="btn ghost small" data-act="adToggle" data-i="${i}">${a.active ? 'Hide' : 'Show'}</button>
       <button class="btn ghost small" data-act="adMove" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost small" data-act="adMove" data-i="${i}" data-d="1" ${i < ads.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
       <button class="btn ghost small" data-act="adDel" data-i="${i}">Delete</button></div></div>`;
-  return `<h1>Ads</h1><p class="sub">Images or videos with a message, shown at the top of the landing page. Up to ${AD_MAX} ads; when there are several they take turns.</p>
+  return `<h1>Ads &amp; sponsors</h1><h2 class="sp-h">Ads</h2><p class="sub">Images or videos with a message, shown at the top of the landing page. Up to ${AD_MAX} ads; when there are several they take turns.</p>
   <div class="grid g2"><div class="card"><h3>New ad</h3>
     <form data-form="ad">
       <label>Image or video *</label><input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" data-act="adFile" ${full ? 'disabled' : ''}>
@@ -1493,7 +1493,8 @@ function viewAds() {
       ${adErr ? `<div class="errors">${esc(adErr)}</div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn" ${full || !adDraft ? 'disabled' : ''}>Add ad</button>${full ? `<span class="small muted">${AD_MAX} ads is the limit. Delete one first.</span>` : ''}</div>
     </form></div>
-    <div class="card"><h3>Ads · ${ads.length}</h3>${ads.length ? ads.map(row).join('') : '<p class="muted">No ads yet. The landing page shows none until you add one.</p>'}</div></div>`;
+    <div class="card"><h3>Ads · ${ads.length}</h3>${ads.length ? ads.map(row).join('') : '<p class="muted">No ads yet. The landing page shows none until you add one.</p>'}</div></div>
+  ${sponsorsCard()}`;
 }
 // Read the chosen file: images are resized in the browser; videos are kept as they are (checked for type and size).
 function readAdFile(file) {
@@ -1524,6 +1525,55 @@ async function addAd(form) {
   S.settings.ads = [...adsList(), ad]; adDraft = null;
   log('Ad added', (ad.kind === 'video' ? 'Video' : 'Image') + (message ? ': ' + message.slice(0, 60) : '')); save(); toast('Ad added'); render();
 }
+// ---------- sponsors (Admin → Ads & sponsors): name + logo (+ optional link), shown in "Organiser & sponsors" on the Overview ----------
+// S.settings.sponsors = [{ id, name, logo, link, active, createdAt }]. The logo is resized in the browser (fits 320 × 320) and kept as a
+// data URL, like the ad images, so no storage bucket or SQL is needed. ui.js draws them on the Overview.
+const SP_MAX = 6, SP_NAME = 40;
+let spDraft = null, spErr = '';
+const sponsorsList = () => Array.isArray(S.settings.sponsors) ? S.settings.sponsors : [];
+const spLogoOk = s => typeof s === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+function sponsorsCard() {
+  const sp = sponsorsList(), full = sp.length >= SP_MAX;
+  const row = (s, i) => `<div class="sp-row${s.active ? '' : ' off'}">${spLogoOk(s.logo) ? `<img class="sp-thumb" src="${esc(s.logo)}" alt="">` : '<span class="sp-thumb bad">No logo</span>'}
+    <div class="ad-info"><b>${esc(s.name)}</b> <span class="badge ${s.active ? 'b-ok' : ''}">${s.active ? 'Showing' : 'Hidden'}</span>${adLinkOk(s.link) ? `<br><a class="small" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(s.link)}</a>` : ''}</div>
+    <div class="ad-acts"><button class="btn ghost small" data-act="spToggle" data-i="${i}">${s.active ? 'Hide' : 'Show'}</button>
+      <button class="btn ghost small" data-act="spMove" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost small" data-act="spMove" data-i="${i}" data-d="1" ${i < sp.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
+      <button class="btn ghost small" data-act="spDel" data-i="${i}">Delete</button></div></div>`;
+  return `<h2 class="sp-h">Sponsors</h2><p class="sub">Shown under “Organiser &amp; sponsors” on the Overview page, in this order. Up to ${SP_MAX} sponsors.</p>
+  <div class="grid g2"><div class="card"><h3>New sponsor</h3>
+    <form data-form="sponsor">
+      <label>Sponsor name *</label><input name="name" maxlength="${SP_NAME}" required placeholder="e.g. Red Bull India" ${full ? 'disabled' : ''}>
+      <label>Logo *</label><input type="file" accept="image/png,image/jpeg,image/webp" data-act="spFile" ${full ? 'disabled' : ''}>
+      <p class="small muted" style="margin:4px 0 0">PNG, JPG or WEBP. A PNG with a see-through background looks best. It is resized to fit 320 × 320 pixels.</p>
+      ${spDraft ? `<div class="ad-preview"><img class="sp-thumb" src="${esc(spDraft.logo)}" alt=""><span class="small muted">${esc(spDraft.name)}</span></div>` : ''}
+      <label>Website link (optional)</label><input name="link" type="url" placeholder="https://…" pattern="https://.*" ${full ? 'disabled' : ''}>
+      <label class="check"><input type="checkbox" name="active" checked> Show on the Overview page now</label>
+      ${spErr ? `<div class="errors">${esc(spErr)}</div>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn" ${full || !spDraft ? 'disabled' : ''}>Add sponsor</button>${full ? `<span class="small muted">${SP_MAX} sponsors is the limit. Delete one first.</span>` : ''}</div>
+    </form></div>
+    <div class="card"><h3>Sponsors · ${sp.length}</h3>${sp.length ? sp.map(row).join('') : '<p class="muted">No sponsors yet. The Overview shows empty “Sponsor slot” boxes until you add one.</p>'}</div></div>`;
+}
+function readSpFile(file) {
+  spErr = '';
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { spErr = 'Use a PNG, JPG or WEBP image.'; spDraft = null; render(); return; }
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 320 / img.width, 320 / img.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    let logo = c.toDataURL('image/webp', 0.9); if (!logo.startsWith('data:image/webp')) logo = c.toDataURL('image/png');   // keeps a see-through background
+    spDraft = { logo, name: file.name }; render(); };
+  img.onerror = () => { URL.revokeObjectURL(url); spErr = 'Could not read that image.'; spDraft = null; render(); }; img.src = url;
+}
+function addSponsor(form) {
+  const fd = new FormData(form), name = nfc(String(fd.get('name') || '').trim()).slice(0, SP_NAME), link = String(fd.get('link') || '').trim();
+  spErr = '';
+  if (!name) spErr = 'Give the sponsor a name.'; else if (!spDraft) spErr = 'Choose a logo first.'; else if (link && !adLinkOk(link)) spErr = 'The link must start with https://';
+  else if (sponsorsList().length >= SP_MAX) spErr = `${SP_MAX} sponsors is the limit.`;
+  else if (!spLogoOk(spDraft.logo)) spErr = 'That logo can’t be shown.';
+  if (spErr) { render(); return; }
+  const sp = { id: 'sp' + Date.now().toString(36), name, logo: spDraft.logo, link: link || '', active: !!fd.get('active'), createdAt: new Date().toISOString() };
+  S.settings.sponsors = [...sponsorsList(), sp]; spDraft = null;
+  log('Sponsor added', name); save(); toast('Sponsor added'); render();
+}
 function adminCounts() {
   const matches = S.stages.flatMap(s => s.groups.flatMap(g => g.matches));
   return { pending: slotTeams().filter(t => t.status === 'pending').length, results: matches.filter(m => m.resultStatus === 'submitted').length,
@@ -1534,7 +1584,7 @@ function adminShell(route, body) {
   const c = adminCounts();
   const nav = [['Manage', [['admin', 'Dashboard'], ['admin/teams', 'Teams', c.pending + c.subs], ...(wcOn() || S.teams.some(t => t.entry === 'WC') ? [['admin/wildcards', 'Wild Cards']] : []), ['admin/stages', 'Stages & groups']]],
     ['Match day', [['room', 'Room panel'], ['admin/results', 'Results', c.results], ['admin/ocr', 'Upload screenshots'], ['admin/whatsapp', 'WhatsApp', c.wa], ['admin/complaints', 'Complaints', c.complaints]]],
-    ['System', [['admin/ads', 'Ads'], ['admin/settings', 'Settings'], ['admin/log', 'Activity log']]]];
+    ['System', [['admin/ads', 'Ads & sponsors'], ['admin/settings', 'Settings'], ['admin/log', 'Activity log']]]];
   const [label, cls] = tourStatus();
   return `<div class="admin">
     <aside class="side">
@@ -2180,7 +2230,9 @@ function render() {
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#/' + r.split('/')[0]));
   { const k = r.split('/')[0] || 'overview'; document.querySelectorAll('.rail a').forEach(a => a.classList.toggle('on', a.dataset.r === k));
     const reg = document.querySelector('.rail-reg'); if (reg) reg.hidden = !!S.stages.length || !S.settings.regOpen;
-    const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !hasTeam() && k !== 'my-team';
+    // My Team: only for the person whose team registered or logged in on this browser; hidden for everyone else,
+    // and for everyone when the tournament has no teams (e.g. after "Reset everything").
+    const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !(hasTeam() && S.teams.length) && k !== 'my-team';
     const names = { register: 'Register', overview: 'Overview', groups: 'Group Stage', schedule: 'Matches', leaderboard: 'Standings', bracket: 'Bracket', info: 'Rules', 'my-team': 'My Team', staff: 'Staff login', registered: 'Registered', wildcard: 'Wild Card invite', match: 'Match result', room: 'Room panel' };
     const tt = document.getElementById('topTitle'); if (tt) tt.textContent = k.startsWith('admin') || session.role === 'admin' && r.startsWith('admin') ? 'Admin' : (names[k] ?? 'Tournament'); }
   if (Cloud.on && Cloud.recovery) { app.innerHTML = viewStaffNewPassword(); return; }
@@ -2460,6 +2512,7 @@ document.addEventListener('submit', e => {
     log('Settings saved', `slots ${s.slots}, wild cards ${wc ? wc : 'off'}, stages ${pathText()}`); save(); toast('Saved'); render(); return;
   }
   if (kind === 'ad') { addAd(f); return; }
+  if (kind === 'sponsor') { addSponsor(f); return; }
   if (kind === 'wildcard') {
     const data = readTeamForm(f); wcDraft = data;
     wcErrors = E.validateTeam(data, allPlayers(), S.teams.filter(t => t.status !== 'rejected').map(t => t.name));
@@ -2609,6 +2662,7 @@ document.addEventListener('change', e => {
     if (form) { refreshPathEd(form, (slots, wc, path, ws) => act === 'pathWc' ? { path, wcStage: ws } : tidyPath(slots, wc, path, ws, act === 'path' ? Number(el.dataset.k) : lockedPathCount() - 1));
       if (form.elements.preset) form.elements.preset.value = 'custom'; } }
   if (act === 'adFile') { const file = el.files[0]; if (file) readAdFile(file); return; }
+  if (act === 'spFile') { const file = el.files[0]; if (file) readSpFile(file); return; }
   if (act === 'tlogo') { const file = el.files[0]; if (!file) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('Use a PNG, JPG or WEBP image'); return; }
     const img = new Image(), url = URL.createObjectURL(file);
@@ -2714,6 +2768,9 @@ document.addEventListener('click', e => {
     case 'adDel': { const a = adsList()[+el.dataset.i]; if (!a || !confirmed(el, 'Delete this ad?')) break; S.settings.ads = adsList().filter(x => x !== a);
       if (Cloud.on && a.kind === 'video' && !a.src.startsWith('data:')) Cloud.removeAd(a.src).catch(() => {});
       log('Ad deleted', (a.message || '').slice(0, 60)); done('Ad deleted'); break; }
+    case 'spToggle': { const sp = sponsorsList()[+el.dataset.i]; if (!sp) break; sp.active = !sp.active; log(sp.active ? 'Sponsor shown' : 'Sponsor hidden', sp.name); done(sp.active ? 'Sponsor is showing' : 'Sponsor hidden'); break; }
+    case 'spMove': { const L = sponsorsList().slice(), i = +el.dataset.i, j = i + Number(el.dataset.d); if (j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; S.settings.sponsors = L; done(); break; }
+    case 'spDel': { const sp = sponsorsList()[+el.dataset.i]; if (!sp || !confirmed(el, `Delete the sponsor “${sp.name}”?`)) break; S.settings.sponsors = sponsorsList().filter(x => x !== sp); log('Sponsor deleted', sp.name); done('Sponsor deleted'); break; }
     case 'tlogoRemove': e.preventDefault(); delete S.settings.logo; log('Tournament logo removed', ''); done('Logo removed'); break;
     case 'sameRoom': { const fm = findMatch(el.dataset.m), pm = prevRoom(fm.g, fm.m), f = el.closest('form'); if (pm) { f.roomId.value = pm.roomId; f.roomPass.value = pm.roomPass; toast('Filled from Match ' + pm.no + '. Click Release room to send it.'); } break; }
     case 'deleteTeam': { const t = team(el.dataset.id); if (!t) break;

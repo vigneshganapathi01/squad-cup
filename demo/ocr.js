@@ -276,6 +276,7 @@ function ocrPublish() {
   roster.forEach(t => { if (!res[t.id]) res[t.id] = { noShow: true, place: null, kills: 0 }; });
   const again = m.resultStatus === 'approved';
   Object.assign(m, { results: res, status: 'completed', resultStatus: 'approved', screenshots: ocr.shots.filter(Boolean).map(s => s.file.name), source: 'ocr' });
+  if (typeof notifyMatchResult === 'function') notifyMatchResult(m);
   log(again ? 'Results republished from screenshots' : 'Results published from screenshots', `${st.name} ${gName(st, g, 1)} M${m.no}`);
   save(); ocr = null; toast('Results published: Leaderboard updated');
   location.hash = '#/admin?mr=' + encodeURIComponent(m.id);

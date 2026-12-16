@@ -1,0 +1,16 @@
+# Files Google Cloud does NOT upload when building the OCR service (only app.py, parser.py, requirements.txt, Dockerfile go up).
+# samples/ holds real players' names: never send it.
+.gcloudignore
+.git
+.gitignore
+.venv/
+__pycache__/
+samples/
+eval_*.mjs
+eval_*.py
+test_extract.py
+probe.py
+README.md
+docker-compose.yml
+deploy-cloudrun.sh
+*.json

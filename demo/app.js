@@ -23,7 +23,82 @@ function notify(teamId, type, ref, text) {
   if (S.settings.notifyPaused) return;
   const key = type + '|' + teamId + '|' + ref;
   if (S.notifications.some(n => n.key === key)) return;   // duplicate-send protection
+  // A knocked-out team gets its last message (eliminated) and then no more match updates.
+  if (!['eliminated', 'sub', 'complaint', 'password', 'login'].includes(type) && teamOut(teamId)) return;
   S.notifications.unshift({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), key, teamId, type, text, status: 'queued', at: new Date().toISOString() });
+}
+// Knocked out = in a finished (not final) stage and not among its qualifiers.
+const teamOut = id => S.stages.some(s => s.status === 'done' && !s.final && (s.qualified || []).length && units(s).some(u => u.teamIds.includes(id)) && !s.qualified.includes(id));
+
+// ---------- WhatsApp message templates (Meta) ----------
+// Each message the site makes follows one template that Meta approves once. {{1}}, {{2}} … are filled per team.
+// use: 'site' = the site makes it now · 'server' = the database sends it · 'later' = needs a feature or job not built yet.
+const WA_LINK = 'https://www.justicearena.org/#/my-team';
+const WA_TPL = {
+  team_registered: { cat: 'Utility', use: 'server', type: 'registered', when: 'Right after a team registers (sent by the database)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your team {{2}} is registered for {{3}}. Your Team ID is {{4}}. Your login password has been sent to your email address. Please log in on My Team to check your registration status.',
+    alt: 'Hi {{1}}, your team registration for {{2}} is received. Please check your email for your login details.' },
+  team_approved: { cat: 'Utility', use: 'site', type: 'approved', when: 'Admin approves the team (Teams → Approve)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your team {{2}} is approved for {{3}}. Your Team ID is {{4}} and your slot number is {{5}}. Please watch My Team for your group and match times.',
+    alt: 'Hi {{1}}, your team {{2}} is approved. Please check My Team for your group and match times.' },
+  tournament_reminder: { cat: 'Utility', use: 'site', type: 'tstart', when: 'Day before the tournament starts (button below)', btn: 'Open My Team',
+    body: 'Hi {{1}}, this is a reminder that {{2}} starts on {{3}} at {{4}}. Please check in on My Team before your first match and keep your players ready.',
+    alt: 'Hi {{1}}, your tournament starts on {{2}}. Please check My Team for your match times.' },
+  stage_group: { cat: 'Utility', use: 'site', type: 'group', when: 'A stage is published (Stages & groups → Publish)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your team is in {{2}} for {{3}}, slot {{4}}. Your first match starts on {{5}} at {{6}}. Please check in on My Team before each match.',
+    alt: 'Hi {{1}}, your group for {{2}} is ready. Please check My Team for your group and match times.' },
+  match_reminder: { cat: 'Utility', use: 'site', type: 'reminder', when: 'About 1 hour before a match (button below)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your next match, {{2}}, starts today at {{3}} on the {{4}} map. Please check in on My Team now. Room details will be shared before the start.',
+    alt: 'Hi {{1}}, your next match starts today at {{2}}. Please check in on My Team now.' },
+  match_room: { cat: 'Utility', use: 'site', type: 'room', when: 'Room panel → Release room (only checked-in teams)',
+    body: 'Hi {{1}}, the room for {{2}} is ready. Room ID: {{3}}. Room code: {{4}}. Please join with slot number {{5}} and do not share these details with anyone.',
+    alt: 'Hi {{1}}, the room for your match is ready. Please open My Team to see the room details.' },
+  match_rescheduled: { cat: 'Utility', use: 'later', type: 'moved', when: 'A match is moved to a new time (needs a "Move match" button)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your match {{2}} has moved to {{3}} at {{4}}. The reason is: {{5}}. Please check My Team for the full schedule.',
+    alt: 'Hi {{1}}, the time of your match has changed. Please check My Team for the new schedule.' },
+  match_cancelled: { cat: 'Utility', use: 'later', type: 'cancelled', when: 'A match is cancelled (needs a "Cancel match" button)', btn: 'Open My Team',
+    body: 'Hi {{1}}, your match {{2}} is cancelled. The reason is: {{3}}. The new time will be shown on My Team.',
+    alt: 'Hi {{1}}, one of your matches is cancelled. Please check My Team for the new time.' },
+  match_result: { cat: 'Utility', use: 'site', type: 'mresult', when: 'A match result is approved (Results or Upload screenshots)', btn: 'View standings',
+    body: 'Hi {{1}}, the result for {{2}} is published. You placed {{3}} with {{4}} kills for a total of {{5}} points. See the full table on the website.',
+    alt: 'Hi {{1}}, the result of your match is published. Please check the website for the full table.' },
+  stage_standings: { cat: 'Utility', use: 'site', type: 'result', when: 'Stage finished: teams that go through, and the Grand Final', btn: 'View standings',
+    body: 'Hi {{1}}, the results for {{2}} are complete. You finished in position {{3}} in {{4}} with {{5}} points. Your status: {{6}}. See the full standings on the website.',
+    alt: 'Hi {{1}}, the stage results are published. Please check the website for the full standings.' },
+  team_eliminated: { cat: 'Utility', use: 'site', type: 'eliminated', when: 'Stage finished: knocked-out teams (their last tournament message)', btn: 'View standings',
+    body: 'Hi {{1}}, your {{2}} run has ended. You finished in position {{3}} in {{4}} with {{5}} points. Thank you for playing, it was a great fight. We will keep you updated about our next tournament.',
+    alt: 'Hi {{1}}, your {{2}} run has ended. You finished in position {{3}}. Thank you for taking part.' },
+  substitute_update: { cat: 'Utility', use: 'site', type: 'sub', when: 'Admin decides a substitute request', btn: 'Open My Team',
+    body: 'Hi {{1}}, your substitute request ({{2}} out, {{3}} in) is {{4}}. Note from the organisers: {{5}}. Please check My Team for your current players.',
+    alt: 'Hi {{1}}, your substitute request has been decided. Please check My Team for your current players.' },
+  password_changed: { cat: 'Utility', use: 'later', type: 'password', when: 'Team password changed (sent by the database)',
+    body: 'Hi {{1}}, the password for your team account was changed on {{2}}. If you did not make this change, please reset it on My Team and contact the organisers.',
+    alt: 'Hi {{1}}, your team account was updated on {{2}}. If you did not make this change, please contact the organisers.' },
+  login_details_changed: { cat: 'Utility', use: 'later', type: 'login', when: 'Captain email or mobile changed (sent by the database, also to the old number)',
+    body: 'Hi {{1}}, the {{2}} on your team account was changed on {{3}}. If you did not make this change, please contact the organisers.',
+    alt: 'Hi {{1}}, your team account details were updated on {{2}}. If you did not make this change, please contact the organisers.' },
+  next_tournament: { cat: 'Marketing', use: 'later', type: 'next', when: 'Admin announces the next tournament (only captains who opted in to news)', btn: 'Register now',
+    body: 'Hi {{1}}, thank you for playing {{2}}. Our next tournament, {{3}}, opens for registration on {{4}}. Tap below to see the details and register your squad.',
+    alt: 'Hi {{1}}, our next tournament opens for registration on {{2}}. Tap below to see the details.' },
+  complaint_update: { cat: 'Utility', use: 'site', type: 'complaint', when: 'Admin answers a result complaint', btn: 'Open My Team',
+    body: 'Hi {{1}}, your result complaint about {{2}} has been checked. The answer from the organisers: {{3}}. Please check My Team for the result.',
+    alt: 'Hi {{1}}, your result complaint has been checked. Please check My Team for the answer.' }
+};
+// Meta refuses empty values and values with new lines, tabs or 4+ spaces.
+const waVal = v => String(v == null || v === '' ? '-' : v).replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ').trim() || '-';
+const waFill = (name, params) => WA_TPL[name].body.replace(/\{\{(\d+)\}\}/g, (_, i) => waVal(params[i - 1]));
+// Queue a message from a template: the text is the filled template, so what the admin sees is exactly what the captain gets.
+function notifyT(teamId, ref, name, params) { notify(teamId, WA_TPL[name].type, ref, waFill(name, params)); }
+const waTplOfType = type => Object.keys(WA_TPL).find(k => WA_TPL[k].type === type) || '';
+const fmtDay = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const captainName = t => t?.players?.[0]?.name || t?.name || '';
+const matchLabel = (st, g, m) => `${st.name} · ${gName(st, g)} · Match ${m.no}`;
+const placePts = p => [12, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0][p - 1] || 0;
+// Tell each team its result once a match result is approved (battle royale matches).
+function notifyMatchResult(m) {
+  const f = findMatch(m.id); if (!f || f.st.kind === 'cs' || !m.results) return;
+  Object.entries(m.results).forEach(([id, r]) => { if (r.noShow) return;
+    notifyT(id, m.id, 'match_result', [team(id)?.name, matchLabel(f.st, f.g, m), '#' + r.place, r.kills || 0, placePts(r.place) + (r.kills || 0)]); });
 }
 const linkKey = (stage, g) => stage.index + '|' + g.label;
 const waUrl = (mobile, text) => 'https://wa.me/91' + mobile + '?text=' + encodeURIComponent(text);
@@ -472,7 +547,7 @@ function publishStage(st) {
   if (st.pools) st.groups = E.pairLobbies(st.pools.length).map(([a, b]) => ({ label: st.pools[a].label + st.pools[b].label, name: (st.pools[a].name || '') .replace(/^Group /, '') + ' vs ' + (st.pools[b].name || '').replace(/^Group /, ''), pools: [a, b], teamIds: [...st.pools[a].teamIds, ...st.pools[b].teamIds], matches: [] }));
   makeMatches(st); st.status = 'published';
   units(st).forEach(u => u.teamIds.forEach((id, i) => { const g = st.groups.find(x => x.teamIds.includes(id)), m = g.matches[0];
-    notify(id, 'group', st.index, `${S.settings.name} · ${st.name}: you are in ${st.final && !st.pools ? gName(st, u) : gName(st, u)}, Slot ${g.teamIds.indexOf(id) + 1}. First match ${matchDate(st, m)}, ${m.time} (${m.map}). Check in on My Team before each match.`); }));
+    notifyT(id, st.index, 'stage_group', [team(id)?.name, gName(st, u), S.settings.name + ' ' + st.name, g.teamIds.indexOf(id) + 1, matchDate(st, m), m.time]); }));
   log(st.name + ' published', units(st).length + (st.kind === 'cs' ? ' pairs' : ' groups')); return '';
 }
 // ClashSquad: a random game (one team to 4 rounds) and, once a pair is decided, its remaining games are not played.
@@ -493,10 +568,11 @@ function simulateStage(st, half) {
 function qualifyStage(st) {
   st.qualified = st.final ? [] : qualifiersOf(st); st.status = 'done';
   st.qualifiedBy = units(st).map(u => st.qualified.filter(id => u.teamIds.includes(id)));
-  if (st.final) finalRows(st).forEach(r => notify(r.teamId, 'result', st.index, `${S.settings.name} ${st.name}: you finished #${r.rank}${st.kind === 'cs' ? '' : ' with ' + r.points + ' points'}.${r.rank === 1 ? ' 🏆 Champions!' : ''}`));
-  else units(st).forEach(u => rowsOf(u).forEach(r => notify(r.teamId, 'result', st.index,
-    st.qualified.includes(r.teamId) ? `${S.settings.name} · ${st.name}: QUALIFIED ✅ (rank #${r.rank} in ${gName(st, u)}${st.kind === 'cs' ? '' : ', ' + r.points + ' pts'}). Next stage groups coming soon.`
-      : `${S.settings.name} · ${st.name}: eliminated (rank #${r.rank} in ${gName(st, u)}${st.kind === 'cs' ? '' : ', ' + r.points + ' pts'}). Thanks for playing!`)));
+  const pts = r => st.kind === 'cs' ? '-' : r.points;
+  if (st.final) finalRows(st).forEach(r => notifyT(r.teamId, st.index, 'stage_standings', [team(r.teamId)?.name, S.settings.name + ' ' + st.name, r.rank, st.name, pts(r), r.rank === 1 ? 'Champions' : 'Tournament complete']));
+  else units(st).forEach(u => rowsOf(u).forEach(r => st.qualified.includes(r.teamId)
+    ? notifyT(r.teamId, st.index, 'stage_standings', [team(r.teamId)?.name, st.name, r.rank, gName(st, u), pts(r), 'Qualified for the next stage'])
+    : notifyT(r.teamId, st.index, 'team_eliminated', [team(r.teamId)?.name, S.settings.name, r.rank, st.name + ' · ' + gName(st, u), pts(r)])));
   log(st.final ? 'Tournament finished' : st.name + ' qualifiers approved', st.final ? '' : st.qualified.length + ' teams');
 }
 // Demo for a template: sample teams for its numbers, then each stage generated, played and closed up to a live stage.
@@ -891,10 +967,9 @@ function myPath(t) {
 }
 function teamWaCard(t) {
   const pl = findTeamPlace(t.id);
-  const link = pl && pl.stage.status !== 'draft' ? (S.groupLinks[linkKey(pl.stage, pl.group)]?.link || '') : '';
   const msgs = S.notifications.filter(n => n.teamId === t.id).slice(0, 8);
-  if (!link && !msgs.length) return '';
-  return `<div class="card" style="margin-top:14px"><div class="row between"><h3>Messages</h3>${link ? `<a class="btn small green" target="_blank" rel="noopener" href="${esc(link)}">Join ${gName(pl.stage, pl.group)} WhatsApp group</a>` : ''}</div>
+  if (!msgs.length) return '';
+  return `<div class="card" style="margin-top:14px"><h3>Messages</h3>
     ${msgs.map(n => `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="small muted">${new Date(n.at).toLocaleString('en-IN')}</div><div style="white-space:pre-line">${esc(n.text)}</div></div>`).join('')}</div>`;
 }
 function statCards(t) {
@@ -954,7 +1029,7 @@ function hero(route) {
         <div class="th-meta"><span>${IC.pad} Free Fire</span><span>${IC.users} ${usedSlots()}/${S.settings.slots} Teams (4v4 squad)</span><span>${IC.cup} ${esc(fmt)}</span>${S.settings.startDate ? `<span>${IC.cal} ${fmtDate(S.settings.startDate)}</span>` : ''}<span class="badge ${cls}">${esc(label)}</span></div>
       </div>
       <div class="th-side">${S.settings.organiser ? `<div class="th-org"><span>Organized by</span>${tlogo('org-logo')}<b>${esc(S.settings.organiser)}</b></div>` : ''}
-        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
+        <div class="row">${!S.stages.length && S.settings.regOpen ? '<a class="btn" href="#/register">Register now</a>' : '<a class="btn" href="#/leaderboard">View standings</a>'}${hasTeam() && S.teams.length ? '<a class="btn ghost" href="#/my-team">My Team</a>' : ''}</div></div>
     </div>
     <div class="th-stats">
       <div>${IC.coin}<b>${esc(S.settings.prize || 'Free')}</b><span>Prize pool</span></div>
@@ -1481,7 +1556,7 @@ function viewAds() {
     <div class="ad-acts"><button class="btn ghost small" data-act="adToggle" data-i="${i}">${a.active ? 'Hide' : 'Show'}</button>
       <button class="btn ghost small" data-act="adMove" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost small" data-act="adMove" data-i="${i}" data-d="1" ${i < ads.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
       <button class="btn ghost small" data-act="adDel" data-i="${i}">Delete</button></div></div>`;
-  return `<h1>Ads</h1><p class="sub">Images or videos with a message, shown at the top of the landing page. Up to ${AD_MAX} ads; when there are several they take turns.</p>
+  return `<h1>Ads &amp; sponsors</h1><h2 class="sp-h">Ads</h2><p class="sub">Images or videos with a message, shown at the top of the landing page. Up to ${AD_MAX} ads; when there are several they take turns.</p>
   <div class="grid g2"><div class="card"><h3>New ad</h3>
     <form data-form="ad">
       <label>Image or video *</label><input type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" data-act="adFile" ${full ? 'disabled' : ''}>
@@ -1493,7 +1568,8 @@ function viewAds() {
       ${adErr ? `<div class="errors">${esc(adErr)}</div>` : ''}
       <div class="row" style="margin-top:10px"><button class="btn" ${full || !adDraft ? 'disabled' : ''}>Add ad</button>${full ? `<span class="small muted">${AD_MAX} ads is the limit. Delete one first.</span>` : ''}</div>
     </form></div>
-    <div class="card"><h3>Ads · ${ads.length}</h3>${ads.length ? ads.map(row).join('') : '<p class="muted">No ads yet. The landing page shows none until you add one.</p>'}</div></div>`;
+    <div class="card"><h3>Ads · ${ads.length}</h3>${ads.length ? ads.map(row).join('') : '<p class="muted">No ads yet. The landing page shows none until you add one.</p>'}</div></div>
+  ${sponsorsCard()}`;
 }
 // Read the chosen file: images are resized in the browser; videos are kept as they are (checked for type and size).
 function readAdFile(file) {
@@ -1524,6 +1600,55 @@ async function addAd(form) {
   S.settings.ads = [...adsList(), ad]; adDraft = null;
   log('Ad added', (ad.kind === 'video' ? 'Video' : 'Image') + (message ? ': ' + message.slice(0, 60) : '')); save(); toast('Ad added'); render();
 }
+// ---------- sponsors (Admin → Ads & sponsors): name + logo (+ optional link), shown in "Organiser & sponsors" on the Overview ----------
+// S.settings.sponsors = [{ id, name, logo, link, active, createdAt }]. The logo is resized in the browser (fits 320 × 320) and kept as a
+// data URL, like the ad images, so no storage bucket or SQL is needed. ui.js draws them on the Overview.
+const SP_MAX = 6, SP_NAME = 40;
+let spDraft = null, spErr = '';
+const sponsorsList = () => Array.isArray(S.settings.sponsors) ? S.settings.sponsors : [];
+const spLogoOk = s => typeof s === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s);
+function sponsorsCard() {
+  const sp = sponsorsList(), full = sp.length >= SP_MAX;
+  const row = (s, i) => `<div class="sp-row${s.active ? '' : ' off'}">${spLogoOk(s.logo) ? `<img class="sp-thumb" src="${esc(s.logo)}" alt="">` : '<span class="sp-thumb bad">No logo</span>'}
+    <div class="ad-info"><b>${esc(s.name)}</b> <span class="badge ${s.active ? 'b-ok' : ''}">${s.active ? 'Showing' : 'Hidden'}</span>${adLinkOk(s.link) ? `<br><a class="small" href="${esc(s.link)}" target="_blank" rel="noopener noreferrer">${esc(s.link)}</a>` : ''}</div>
+    <div class="ad-acts"><button class="btn ghost small" data-act="spToggle" data-i="${i}">${s.active ? 'Hide' : 'Show'}</button>
+      <button class="btn ghost small" data-act="spMove" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button class="btn ghost small" data-act="spMove" data-i="${i}" data-d="1" ${i < sp.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button>
+      <button class="btn ghost small" data-act="spDel" data-i="${i}">Delete</button></div></div>`;
+  return `<h2 class="sp-h">Sponsors</h2><p class="sub">Shown under “Organiser &amp; sponsors” on the Overview page, in this order. Up to ${SP_MAX} sponsors.</p>
+  <div class="grid g2"><div class="card"><h3>New sponsor</h3>
+    <form data-form="sponsor">
+      <label>Sponsor name *</label><input name="name" maxlength="${SP_NAME}" required placeholder="e.g. Red Bull India" ${full ? 'disabled' : ''}>
+      <label>Logo *</label><input type="file" accept="image/png,image/jpeg,image/webp" data-act="spFile" ${full ? 'disabled' : ''}>
+      <p class="small muted" style="margin:4px 0 0">PNG, JPG or WEBP. A PNG with a see-through background looks best. It is resized to fit 320 × 320 pixels.</p>
+      ${spDraft ? `<div class="ad-preview"><img class="sp-thumb" src="${esc(spDraft.logo)}" alt=""><span class="small muted">${esc(spDraft.name)}</span></div>` : ''}
+      <label>Website link (optional)</label><input name="link" type="url" placeholder="https://…" pattern="https://.*" ${full ? 'disabled' : ''}>
+      <label class="check"><input type="checkbox" name="active" checked> Show on the Overview page now</label>
+      ${spErr ? `<div class="errors">${esc(spErr)}</div>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn" ${full || !spDraft ? 'disabled' : ''}>Add sponsor</button>${full ? `<span class="small muted">${SP_MAX} sponsors is the limit. Delete one first.</span>` : ''}</div>
+    </form></div>
+    <div class="card"><h3>Sponsors · ${sp.length}</h3>${sp.length ? sp.map(row).join('') : '<p class="muted">No sponsors yet. The Overview shows empty “Sponsor slot” boxes until you add one.</p>'}</div></div>`;
+}
+function readSpFile(file) {
+  spErr = '';
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { spErr = 'Use a PNG, JPG or WEBP image.'; spDraft = null; render(); return; }
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 320 / img.width, 320 / img.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    let logo = c.toDataURL('image/webp', 0.9); if (!logo.startsWith('data:image/webp')) logo = c.toDataURL('image/png');   // keeps a see-through background
+    spDraft = { logo, name: file.name }; render(); };
+  img.onerror = () => { URL.revokeObjectURL(url); spErr = 'Could not read that image.'; spDraft = null; render(); }; img.src = url;
+}
+function addSponsor(form) {
+  const fd = new FormData(form), name = nfc(String(fd.get('name') || '').trim()).slice(0, SP_NAME), link = String(fd.get('link') || '').trim();
+  spErr = '';
+  if (!name) spErr = 'Give the sponsor a name.'; else if (!spDraft) spErr = 'Choose a logo first.'; else if (link && !adLinkOk(link)) spErr = 'The link must start with https://';
+  else if (sponsorsList().length >= SP_MAX) spErr = `${SP_MAX} sponsors is the limit.`;
+  else if (!spLogoOk(spDraft.logo)) spErr = 'That logo can’t be shown.';
+  if (spErr) { render(); return; }
+  const sp = { id: 'sp' + Date.now().toString(36), name, logo: spDraft.logo, link: link || '', active: !!fd.get('active'), createdAt: new Date().toISOString() };
+  S.settings.sponsors = [...sponsorsList(), sp]; spDraft = null;
+  log('Sponsor added', name); save(); toast('Sponsor added'); render();
+}
 function adminCounts() {
   const matches = S.stages.flatMap(s => s.groups.flatMap(g => g.matches));
   return { pending: slotTeams().filter(t => t.status === 'pending').length, results: matches.filter(m => m.resultStatus === 'submitted').length,
@@ -1534,7 +1659,7 @@ function adminShell(route, body) {
   const c = adminCounts();
   const nav = [['Manage', [['admin', 'Dashboard'], ['admin/teams', 'Teams', c.pending + c.subs], ...(wcOn() || S.teams.some(t => t.entry === 'WC') ? [['admin/wildcards', 'Wild Cards']] : []), ['admin/stages', 'Stages & groups']]],
     ['Match day', [['room', 'Room panel'], ['admin/results', 'Results', c.results], ['admin/ocr', 'Upload screenshots'], ['admin/whatsapp', 'WhatsApp', c.wa], ['admin/complaints', 'Complaints', c.complaints]]],
-    ['System', [['admin/ads', 'Ads'], ['admin/settings', 'Settings'], ['admin/log', 'Activity log']]]];
+    ['System', [['admin/ads', 'Ads & sponsors'], ['admin/settings', 'Settings'], ['admin/log', 'Activity log']]]];
   const [label, cls] = tourStatus();
   return `<div class="admin">
     <aside class="side">
@@ -2045,7 +2170,7 @@ function viewResults() {
     ${Object.entries(m.results).sort((a, b) => (a[1].noShow ? 99 : a[1].place) - (b[1].noShow ? 99 : b[1].place)).map(([id, r]) => `<tr><td>${tname(id)}</td><td>${r.noShow ? 'No-show' : r.place}</td><td>${r.noShow ? 0 : r.kills}</td><td>${r.noShow ? 0 : E.matchPoints(r.place, r.kills)}</td></tr>`).join('')}</tbody></table></div>`}
     <div class="row" style="margin-top:8px"><button class="btn green small" data-act="approveResult" data-m="${m.id}">Approve</button><button class="btn ghost small" data-act="returnResult" data-m="${m.id}">Send back to room creator</button></div></div>`).join('')}</div>`;
 }
-function approvedText(t) { return `${S.settings.name}: ${t.name} is APPROVED ✅ Team ID ${t.code || ''} · Slot ${t.slotNo || 'Wild Card'}. Watch My Team for your group and matches.`; }
+function approvedText(t) { return waFill('team_approved', [captainName(t), t.name, S.settings.name, t.code, t.slotNo || 'Wild Card']); }
 let waFilter = 'queued', waAuto = null, waAutoLoading = false, waLogRows = null;
 // A message handed to WhatsApp also marks the group invite as sent (same as the manual Send button).
 function waMarkInvite(n) { if (n.type !== 'invite') return; const L = S.groupLinks[n.key.split('|').slice(2, 4).join('|')]; if (L && L.invites[n.teamId] !== 'joined') L.invites[n.teamId] = 'sent'; }
@@ -2065,11 +2190,77 @@ function waAutoCard() {
   const res = l => l.note ? `<span class="badge b-bad">Error</span> ${esc(l.note)}` : l.status ? (l.status < 300 ? '<span class="badge b-ok">Accepted</span>' : `<span class="badge b-bad">${l.status}</span>`) : '<span class="muted">Waiting…</span>';
   return `<div class="card" style="margin-bottom:14px"><div class="row between"><h3>Automatic sending · WhatsApp Cloud API</h3>${Cloud.on ? `<button class="btn ghost small" data-act="${waLogRows ? 'waLogClose' : 'waLog'}">${waLogRows ? 'Close log' : 'Delivery log'}</button>` : ''}</div>
     <p>${status}</p>
-    <p class="small muted">Sends queued messages only to captains who ticked the WhatsApp box when registering: <b>${opted.length} of ${queued.length}</b> queued. "Approved" messages use the Team ID template; all others use the update template. Passwords are never sent on WhatsApp; they stay in the email.</p>
+    <p class="small muted">Sends queued messages only to captains who ticked the WhatsApp box when registering: <b>${opted.length} of ${queued.length}</b> queued. Each message is written from one of the templates below. Until the new templates are approved in Meta and the database is updated, automatic sending still uses the old Team ID and update templates. Passwords are never sent on WhatsApp; they stay in the email.</p>
     <div class="row"><button class="btn small" data-act="waAuto" ${ready && opted.length ? '' : 'disabled'}>Send ${opted.length} automatically</button></div>
     ${waLogRows ? `<div class="tw" style="margin-top:10px"><table><thead><tr><th>When</th><th>Team</th><th>To</th><th>Type</th><th>Meta's answer</th></tr></thead><tbody>
       ${waLogRows.length ? waLogRows.map(l => `<tr><td class="small">${new Date(l.at).toLocaleString('en-IN')}</td><td>${tname(l.team_id)}</td><td class="small">+${esc(l.to_number)}</td><td><span class="badge">${esc(l.kind)}</span></td><td class="small">${res(l)}</td></tr>`).join('') : '<tr><td colspan="5" class="muted">Nothing sent yet.</td></tr>'}
     </tbody></table></div>` : ''}
+  </div>`;
+}
+// ---------- Message templates: preview with a real team, and the reminder buttons ----------
+let waTplTeam = '';
+// Where a team plays now: its latest stage, its group (unit), its lobby and its next match.
+function waWhere(t) {
+  for (let i = S.stages.length - 1; i >= 0; i--) { const st = S.stages[i]; if (st.status === 'draft') continue;
+    const u = units(st).find(x => x.teamIds.includes(t.id)); if (!u) continue;
+    const g = st.groups.find(x => x.teamIds.includes(t.id)) || u; const m = (g.matches || []).find(x => !mDone(x)) || (g.matches || [])[0];
+    return { st, u, g, m }; }
+  return null;
+}
+function waSample(name, t) {
+  const w = waWhere(t), st = w?.st, m = w?.m, tn = S.settings.name, cap = captainName(t);
+  const stage = st?.name || 'Stage 1', grp = w ? gName(st, w.u) : 'Group A', ml = w && m ? matchLabel(st, w.g, m) : 'Stage 1 · Group A · Match 1';
+  const time = m?.time || '6:00 PM', map = m?.map || 'Bermuda', day = (w && m && matchDate(st, m)) || fmtDay(S.settings.startDate) || '27 Dec 2026';
+  const slot = w && w.g.teamIds ? w.g.teamIds.indexOf(t.id) + 1 : (t.slotNo || 1);
+  const r = w && m?.results?.[t.id], rows = w ? rowsOf(w.u) : [], row = rows.find(x => x.teamId === t.id) || { rank: 3, points: 46 };
+  const today = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return ({
+    team_registered: [cap, t.name, tn, t.code],
+    team_approved: [cap, t.name, tn, t.code, t.slotNo || 'Wild Card'],
+    tournament_reminder: [t.name, tn, fmtDay(S.settings.startDate) || '27 Dec 2026', '6:00 PM'],
+    stage_group: [t.name, grp, tn + ' ' + stage, slot, day, time],
+    match_reminder: [t.name, ml, time, map],
+    match_room: [t.name, ml + ' (' + map + ', ' + time + ')', '48213907', 'jc2025', slot],
+    match_rescheduled: [t.name, ml, day, '8:00 PM', 'server issue in the room'],
+    match_cancelled: [t.name, ml, 'not enough teams checked in'],
+    match_result: [t.name, ml, '#' + (r?.place || 2), r?.kills ?? 9, r ? placePts(r.place) + (r.kills || 0) : 18],
+    stage_standings: [t.name, stage, row.rank, grp, row.points, 'Qualified for the next stage'],
+    team_eliminated: [t.name, tn, row.rank, stage + ' · ' + grp, row.points],
+    substitute_update: [t.name, t.players?.[3]?.name || 'Player 4', 'NewPlayer07', 'approved', 'none'],
+    password_changed: [t.name, today],
+    login_details_changed: [t.name, 'captain mobile number', today],
+    next_tournament: [cap, tn, 'Justice Cup Season 3', '1 Feb 2027'],
+    complaint_update: [t.name, ml, 'we checked the screenshot and corrected your kills to 9']
+  })[name];
+}
+const WA_USE = { site: ['b-ok', 'Made by the site now'], server: ['b-acc', 'Sent by the database'], later: ['b-warn', 'Not built yet'] };
+function waTemplatesCard() {
+  const pool = S.teams.filter(t => t.status === 'approved');
+  const t = team(waTplTeam) || pool.find(x => waWhere(x)) || pool[0] || S.teams[0];
+  if (!t) return '<div class="card" style="margin-bottom:14px"><h3>Message templates</h3><p class="muted">Add a team to see the messages.</p></div>';
+  const names = Object.keys(WA_TPL), approved = pool.length;
+  const remind = curStage() && curStage().status === 'published' ? curStage().groups.filter(g => g.matches.some(m => !mDone(m))).length : 0;
+  return `<div class="card" style="margin-bottom:14px">
+    <div class="row between"><h3>Message templates · ${names.length}</h3>
+      <label class="small row" style="gap:6px">See messages for <select data-act="waTplTeam">${pool.slice(0, 400).map(x => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>
+    <p class="small muted">Create these in Meta (WhatsApp Manager → Message templates → Create template) with the same names, category Utility unless marked Marketing, language English. The fixed words are approved once; the highlighted parts are filled in for each team from the site's data. Below, each one is filled for <b>${esc(t.name)}</b>.</p>
+    <div class="row" style="margin:6px 0 12px">
+      <button class="btn small ghost" data-act="waRemindStart" ${approved ? '' : 'disabled'}>Queue tournament reminder (${approved} teams)</button>
+      <button class="btn small ghost" data-act="waRemindMatch" ${remind ? '' : 'disabled'}>Queue match reminders · next match of ${remind} groups</button>
+    </div>
+    <div class="wa-grid">${names.map((n, i) => { const T = WA_TPL[n], p = waSample(n, t), u = WA_USE[T.use];
+      const filled = esc(T.body).replace(/\{\{(\d+)\}\}/g, (_, k) => `<b class="wa-val">${esc(waVal(p[k - 1]))}</b>`);
+      return `<div class="wa-card">
+        <div class="row between" style="gap:6px"><code class="wa-name">${i + 1}. ${n}</code><span><span class="badge${T.cat === 'Marketing' ? ' b-warn' : ''}">${T.cat}</span> <span class="badge ${u[0]}">${u[1]}</span></span></div>
+        <div class="small muted wa-when">${esc(T.when)}</div>
+        <div class="wa-phone"><div class="wa-bubble">${filled}<div class="wa-foot">Don Justice Esports</div></div>${T.btn ? `<div class="wa-btn">↗ ${esc(T.btn)}</div>` : ''}</div>
+        <details class="small"><summary>Text for Meta</summary>
+          <div class="muted" style="margin-top:6px">Name <b>${n}</b> · Category <b>${T.cat}</b> · Language <b>English</b></div>
+          <pre class="wa-raw">${esc(T.body)}</pre>
+          <div class="muted">Samples: ${p.map((v, k) => `{{${k + 1}}} ${esc(waVal(v))}`).join(' · ')}</div>
+          <div class="muted" style="margin-top:4px">Footer: Don Justice Esports${T.btn ? ` · Button: Visit website · “${esc(T.btn)}” · ${esc(T.btn === 'View standings' ? WA_LINK.replace('my-team', 'leaderboard') : T.btn === 'Register now' ? WA_LINK.replace('#/my-team', '#/register') : WA_LINK)}` : ''}</div>
+          <div style="margin-top:8px"><b>Backup wording</b> <span class="muted">(only if Meta rejects the one above)</span></div><pre class="wa-raw">${esc(T.alt)}</pre></details>
+      </div>`; }).join('')}</div>
   </div>`;
 }
 function viewWhatsapp() {
@@ -2080,22 +2271,15 @@ function viewWhatsapp() {
   const inv = (g, id) => (S.groupLinks[linkKey(st, g)]?.invites || {})[id] || 'pending';
   const invBadge = v => `<span class="badge ${{ joined: 'b-ok', sent: 'b-acc', failed: 'b-bad' }[v] || 'b-warn'}">${v}</span>`;
   return `${adminTabs('admin/whatsapp')}<h1>WhatsApp</h1>
-  <p class="sub">Group chats stay in WhatsApp (made by you). Important updates go to each captain one by one and are also shown on their My Team page.${S.settings.notifyPaused ? ' <span class="badge b-bad">Messages paused</span>' : ''}</p>
+  <p class="sub">Important updates go to each captain one by one and are also shown on their My Team page.${S.settings.notifyPaused ? ' <span class="badge b-bad">Messages paused</span>' : ''}</p>
   ${waAutoCard()}
+  ${waTemplatesCard()}
   <div class="notice small"><b>Send</b> opens WhatsApp with the message ready for that captain, to send by hand. Use it for captains who did not opt in, or when automatic sending is not set up.</div>
-  <h2>1. Group invite links ${st ? '· ' + st.name : ''}</h2>
-  ${!groups.length ? '<p class="muted">Publish a stage first.</p>' : `<p class="small muted">Create the WhatsApp group in the app, copy its invite link, paste it here and save. Each captain in that group gets the link.</p>
-  <div class="grid g2">${groups.map(g => { const L = S.groupLinks[linkKey(st, g)] || {}; const iv = L.invites || {};
-    const joined = g.teamIds.filter(id => iv[id] === 'joined').length;
-    return `<div class="card"><div class="row between"><h3>${gName(st, g)}</h3><span class="small muted">${joined}/${g.teamIds.length} joined</span></div>
-    <form data-form="walink" data-k="${esc(linkKey(st, g))}" class="row"><input name="link" placeholder="https://chat.whatsapp.com/…" value="${esc(L.link || '')}" style="flex:1;min-width:180px"><button class="btn small">${L.link ? 'Update' : 'Save'} link</button></form>
-    ${L.link ? `<details style="margin-top:8px"><summary class="small">Captains (${g.teamIds.length})</summary><div class="tw" style="margin-top:6px"><table><tbody>${g.teamIds.map(id => `<tr><td>${tname(id)}</td><td>${invBadge(inv(g, id))}</td>
-      <td class="row"><button class="btn small ghost" data-act="invite" data-k="${esc(linkKey(st, g))}" data-t="${id}" data-v="joined">Joined</button><button class="btn small ghost" data-act="invite" data-k="${esc(linkKey(st, g))}" data-t="${id}" data-v="failed">Failed</button></td></tr>`).join('')}</tbody></table></div></details>` : ''}</div>`; }).join('')}</div>`}
-  <h2>2. Captain messages</h2>
+  <h2>Captain messages</h2>
   <div class="tabs">${['queued', 'sent', 'failed', 'all'].map(f => `<a href="#" data-act="waFilter" data-f="${f}" class="${f === waFilter ? 'on' : ''}">${f} (${f === 'all' ? S.notifications.length : counts(f)})</a>`).join('')}</div>
   ${waFilter === 'queued' && counts('queued') ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost small" data-act="waMarkAll">Mark all queued as sent (sent through a provider)</button></div>` : ''}
   ${list.length ? `<div class="tw"><table><thead><tr><th>Team</th><th>Captain</th><th>Type</th><th>Message (preview)</th><th>Status</th><th></th></tr></thead><tbody>
-  ${list.map(n => { const t = team(n.teamId); return `<tr><td>${tname(n.teamId)}</td><td class="small">${esc(t?.captainMobile || '')}${t?.waOptIn ? ' <span class="badge b-ok" title="Captain opted in to WhatsApp">opt-in</span>' : ''}</td><td><span class="badge">${esc(n.type)}</span></td><td class="small" style="white-space:pre-line;max-width:380px">${esc(n.text)}</td><td>${n.status === 'sent' ? '<span class="badge b-ok">sent</span>' : n.status === 'failed' ? '<span class="badge b-bad">failed</span>' : '<span class="badge b-warn">queued</span>'}</td>
+  ${list.map(n => { const t = team(n.teamId); return `<tr><td>${tname(n.teamId)}</td><td class="small">${esc(t?.captainMobile || '')}${t?.waOptIn ? ' <span class="badge b-ok" title="Captain opted in to WhatsApp">opt-in</span>' : ''}</td><td><span class="badge" title="Template in Meta">${esc(waTplOfType(n.type) || n.type)}</span></td><td class="small" style="white-space:pre-line;max-width:380px">${esc(n.text)}</td><td>${n.status === 'sent' ? '<span class="badge b-ok">sent</span>' : n.status === 'failed' ? '<span class="badge b-bad">failed</span>' : '<span class="badge b-warn">queued</span>'}</td>
     <td><div class="row">${t?.captainMobile ? `<a class="btn small" target="_blank" rel="noopener" href="${waUrl(t.captainMobile, n.text)}" data-act="waSend" data-id="${n.id}">${n.status === 'sent' ? 'Resend' : 'Send'}</a>` : ''}${n.status === 'failed' && t?.waOptIn ? `<button class="btn small ghost" data-act="waAuto" data-id="${n.id}">Retry automatically</button>` : ''}${n.status !== 'failed' ? `<button class="btn small ghost" data-act="waFail" data-id="${n.id}">Failed</button>` : ''}</div></td></tr>`; }).join('')}
   </tbody></table></div>` : '<p class="muted">No messages here.</p>'}
   <p class="small muted">If a message fails, it is still on the team's My Team page. Follow up with the captain by phone.</p>`;
@@ -2180,7 +2364,9 @@ function render() {
   document.querySelectorAll('.mainnav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#/' + r.split('/')[0]));
   { const k = r.split('/')[0] || 'overview'; document.querySelectorAll('.rail a').forEach(a => a.classList.toggle('on', a.dataset.r === k));
     const reg = document.querySelector('.rail-reg'); if (reg) reg.hidden = !!S.stages.length || !S.settings.regOpen;
-    const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !hasTeam() && k !== 'my-team';
+    // My Team: only for the person whose team registered or logged in on this browser; hidden for everyone else,
+    // and for everyone when the tournament has no teams (e.g. after "Reset everything").
+    const mt = document.querySelector('.rail a[data-r="my-team"]'); if (mt) mt.hidden = !(hasTeam() && S.teams.length) && k !== 'my-team';
     const names = { register: 'Register', overview: 'Overview', groups: 'Group Stage', schedule: 'Matches', leaderboard: 'Standings', bracket: 'Bracket', info: 'Rules', 'my-team': 'My Team', staff: 'Staff login', registered: 'Registered', wildcard: 'Wild Card invite', match: 'Match result', room: 'Room panel' };
     const tt = document.getElementById('topTitle'); if (tt) tt.textContent = k.startsWith('admin') || session.role === 'admin' && r.startsWith('admin') ? 'Admin' : (names[k] ?? 'Tournament'); }
   if (Cloud.on && Cloud.recovery) { app.innerHTML = viewStaffNewPassword(); return; }
@@ -2323,7 +2509,7 @@ document.addEventListener('submit', e => {
     if (ci !== undefined && ci !== '') {
       const c = S.complaints[Number(ci)], mine = res[c.teamId];
       const ans = askText(f, 'Reply to the team:', `Result corrected: ${resultText(mine)} (was ${resultText(m.results[c.teamId])}).`); if (ans === null) return;
-      c.status = 'corrected'; c.answer = ans; notify(c.teamId, 'complaint', c.matchId + '|' + Date.now(), `${S.settings.name} · ${c.matchLabel}: ${ans}`);
+      c.status = 'corrected'; c.answer = ans; notifyT(c.teamId, c.matchId + '|' + Date.now(), 'complaint_update', [team(c.teamId)?.name, c.matchLabel, ans]);
     }
     m.results = res;
     log('Points table corrected', `${st.name} M${m.no} · ${what}`); save(); toast('Points table saved'); if (ci !== undefined && ci !== '') location.hash = '#/admin/complaints'; else render(); return;
@@ -2336,7 +2522,7 @@ document.addEventListener('submit', e => {
     if (f.dataset.c !== undefined && f.dataset.c !== '') {
       const c = S.complaints[Number(f.dataset.c)];
       const ans = askText(f, 'Reply to the team:', `Result corrected: ${resultText(after)} (was ${resultText(before)}).`); if (ans === null) { Object.assign(fm.m.results[teamId], before); return; }
-      c.status = 'corrected'; c.answer = ans; notify(teamId, 'complaint', c.matchId + '|' + Date.now(), `${S.settings.name} · ${c.matchLabel}: ${ans}`);
+      c.status = 'corrected'; c.answer = ans; notifyT(teamId, c.matchId + '|' + Date.now(), 'complaint_update', [team(teamId)?.name, c.matchLabel, ans]);
     }
     log('Result corrected', what); openFix = null; save(); toast('Result updated'); render(); return;
   }
@@ -2460,6 +2646,7 @@ document.addEventListener('submit', e => {
     log('Settings saved', `slots ${s.slots}, wild cards ${wc ? wc : 'off'}, stages ${pathText()}`); save(); toast('Saved'); render(); return;
   }
   if (kind === 'ad') { addAd(f); return; }
+  if (kind === 'sponsor') { addSponsor(f); return; }
   if (kind === 'wildcard') {
     const data = readTeamForm(f); wcDraft = data;
     wcErrors = E.validateTeam(data, allPlayers(), S.teams.filter(t => t.status !== 'rejected').map(t => t.name));
@@ -2538,7 +2725,6 @@ document.addEventListener('submit', e => {
     if (link && changed) g.teamIds.forEach(id => {
       S.notifications = S.notifications.filter(n => !(n.key === 'invite|' + id + '|' + k && n.status === 'queued'));
       const old = S.notifications.find(n => n.key === 'invite|' + id + '|' + k); if (old) old.key += '|old';
-      notify(id, 'invite', k, `${S.settings.name} · ${stg.name}: join your ${gName(stg, g)} WhatsApp group: ${link}`);
       if (L.invites[id] !== 'joined') L.invites[id] = 'pending';
     });
     log('WhatsApp link saved', stg.name + ' ' + label); save(); toast('Link saved · invites queued'); render(); return;
@@ -2547,7 +2733,7 @@ document.addEventListener('submit', e => {
     const { m } = findMatch(f.dataset.m); m.roomId = String(fd.get('roomId')).trim(); m.roomPass = String(fd.get('roomPass')).trim();
     if (!m.roomId || !m.roomPass) return;
     m.status = 'room';
-    { const fm = findMatch(f.dataset.m); m.checkins.forEach(id => notify(id, 'room', m.id, `${S.settings.name} · ${fm.st.name} Group ${GL(fm.g.label)} Match ${m.no} (${m.map}, ${m.time})\nRoom ID: ${m.roomId}\nPassword: ${m.roomPass}\nJoin with slot ${fm.g.teamIds.indexOf(id) + 1}. Do not share.`)); }
+    { const fm = findMatch(f.dataset.m); m.checkins.forEach(id => notifyT(id, m.id, 'match_room', [team(id)?.name, matchLabel(fm.st, fm.g, m) + ' (' + m.map + ', ' + m.time + ')', m.roomId, m.roomPass, fm.g.teamIds.indexOf(id) + 1])); }
     log('Room released', m.id); save(); toast('Room details sent to checked-in teams'); render(); return;
   }
   if (kind === 'results') {
@@ -2576,6 +2762,7 @@ document.addEventListener('change', e => {
   const el = e.target, act = el.dataset.act; if (!act) return;
   const st = el.dataset.s != null && el.dataset.s !== '' && S.stages[+el.dataset.s] ? S.stages[+el.dataset.s] : curStage();
   if (act === 'filter') { teamFilter.status = el.value; render(); }
+  if (act === 'waTplTeam') { waTplTeam = el.value; render(); return; }
   if (act === 'dashMatch') { location.hash = '#/admin?mr=' + encodeURIComponent(el.value); return; }
   if (act === 'tplCount') { const form = el.closest('form'), key = form.elements.template.value; form.querySelector('#pathEd').innerHTML = tplEditor(key, readTplCounts(form, E.TEMPLATES[key])); return; }
   if (act === 'preset' && el.closest('form')?.dataset.form === 'settings' && (el.value.startsWith('tpl:') || el.closest('form').elements.template)) {
@@ -2609,6 +2796,7 @@ document.addEventListener('change', e => {
     if (form) { refreshPathEd(form, (slots, wc, path, ws) => act === 'pathWc' ? { path, wcStage: ws } : tidyPath(slots, wc, path, ws, act === 'path' ? Number(el.dataset.k) : lockedPathCount() - 1));
       if (form.elements.preset) form.elements.preset.value = 'custom'; } }
   if (act === 'adFile') { const file = el.files[0]; if (file) readAdFile(file); return; }
+  if (act === 'spFile') { const file = el.files[0]; if (file) readSpFile(file); return; }
   if (act === 'tlogo') { const file = el.files[0]; if (!file) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { toast('Use a PNG, JPG or WEBP image'); return; }
     const img = new Image(), url = URL.createObjectURL(file);
@@ -2671,6 +2859,12 @@ document.addEventListener('click', e => {
   switch (act) {
     case 'copy': e.preventDefault(); navigator.clipboard?.writeText(el.dataset.text).then(() => toast('Copied'), () => toast(el.dataset.text)); break;
     case 'waFilter': e.preventDefault(); waFilter = el.dataset.f; render(); break;
+    case 'waRemindStart': { const day = fmtDay(S.settings.startDate) || 'the first match day', time = curStage()?.groups?.[0]?.matches?.[0]?.time || '6:00 PM';
+      const before = S.notifications.length; S.teams.filter(t => t.status === 'approved').forEach(t => notifyT(t.id, 'start', 'tournament_reminder', [t.name, S.settings.name, day, time]));
+      const n = S.notifications.length - before; log('Tournament reminder queued', n + ' teams'); done(n ? n + ' reminders queued' : 'Already queued'); break; }
+    case 'waRemindMatch': { const st = curStage(); if (!st) break; const before = S.notifications.length;
+      st.groups.forEach(g => { const m = g.matches.find(x => !mDone(x)); if (m) g.teamIds.forEach(id => notifyT(id, m.id, 'match_reminder', [team(id)?.name, matchLabel(st, g, m), m.time, m.map])); });
+      const n = S.notifications.length - before; log('Match reminders queued', n + ' teams'); done(n ? n + ' reminders queued' : 'Already queued'); break; }
     case 'waSend': { const n = S.notifications.find(x => x.id === el.dataset.id); n.status = 'sent'; n.sentAt = new Date().toISOString();
       if (n.type === 'invite') { const L = S.groupLinks[n.key.split('|').slice(2, 4).join('|')]; if (L && L.invites[n.teamId] !== 'joined') L.invites[n.teamId] = 'sent'; }
       save(); toast('Marked as sent'); setTimeout(render, 50); break; }
@@ -2714,6 +2908,9 @@ document.addEventListener('click', e => {
     case 'adDel': { const a = adsList()[+el.dataset.i]; if (!a || !confirmed(el, 'Delete this ad?')) break; S.settings.ads = adsList().filter(x => x !== a);
       if (Cloud.on && a.kind === 'video' && !a.src.startsWith('data:')) Cloud.removeAd(a.src).catch(() => {});
       log('Ad deleted', (a.message || '').slice(0, 60)); done('Ad deleted'); break; }
+    case 'spToggle': { const sp = sponsorsList()[+el.dataset.i]; if (!sp) break; sp.active = !sp.active; log(sp.active ? 'Sponsor shown' : 'Sponsor hidden', sp.name); done(sp.active ? 'Sponsor is showing' : 'Sponsor hidden'); break; }
+    case 'spMove': { const L = sponsorsList().slice(), i = +el.dataset.i, j = i + Number(el.dataset.d); if (j < 0 || j >= L.length) break; [L[i], L[j]] = [L[j], L[i]]; S.settings.sponsors = L; done(); break; }
+    case 'spDel': { const sp = sponsorsList()[+el.dataset.i]; if (!sp || !confirmed(el, `Delete the sponsor “${sp.name}”?`)) break; S.settings.sponsors = sponsorsList().filter(x => x !== sp); log('Sponsor deleted', sp.name); done('Sponsor deleted'); break; }
     case 'tlogoRemove': e.preventDefault(); delete S.settings.logo; log('Tournament logo removed', ''); done('Logo removed'); break;
     case 'sameRoom': { const fm = findMatch(el.dataset.m), pm = prevRoom(fm.g, fm.m), f = el.closest('form'); if (pm) { f.roomId.value = pm.roomId; f.roomPass.value = pm.roomPass; toast('Filled from Match ' + pm.no + '. Click Release room to send it.'); } break; }
     case 'deleteTeam': { const t = team(el.dataset.id); if (!t) break;
@@ -2740,7 +2937,7 @@ document.addEventListener('click', e => {
         t.players = next.players; t.subs = next.subs; t.captainMobile = t.players[0].mobile;
       }
       r.status = yes ? 'approved' : 'rejected'; r.answer = ans; r.decidedAt = new Date().toISOString();
-      notify(t.id, 'sub', r.id, `${S.settings.name}: your substitute request (${old?.name} → ${r.player.name}) was ${yes ? 'APPROVED ✅' : 'not approved'}${ans ? ' · ' + ans : ''}`);
+      notifyT(t.id, r.id, 'substitute_update', [t.name, old?.name, r.player.name, yes ? 'approved' : 'not approved', ans || 'none']);
       log('Substitute ' + (yes ? 'approved' : 'rejected'), `${t.code} ${t.name}: ${old?.name} → ${r.player.name}`); done(yes ? 'Substitute approved' : 'Request rejected'); break; }
     case 'reloadAll': el.disabled = true; Cloud.loadAll().then(() => { toast('Up to date'); render(); }, err => { toast(err.message); render(); }); break;
     case 'squadEdit': squadEdit = !squadEdit; squadDraft = null; squadErrors = []; render(); break;
@@ -2824,9 +3021,9 @@ document.addEventListener('click', e => {
       S.stages.push(stage);
       log(stage.name + ' generated', stage.entering + ' teams' + (stage.wcJoin ? ' incl. ' + stage.wcJoin + ' Wild Cards' : '')); done(stage.name + ' created'); break;
     }
-    case 'approveResult': { const { st: fs, g, m } = findMatch(el.dataset.m); m.resultStatus = 'approved'; csSettle(fs, g); log('Result approved', m.id); done('Approved'); break; }
+    case 'approveResult': { const { st: fs, g, m } = findMatch(el.dataset.m); m.resultStatus = 'approved'; csSettle(fs, g); notifyMatchResult(m); log('Result approved', m.id); done('Approved'); break; }
     case 'returnResult': { const { m } = findMatch(el.dataset.m); m.resultStatus = 'none'; m.results = null; log('Result sent back', m.id); done('Sent back'); break; }
-    case 'approveAllResults': { S.stages.forEach(s => s.groups.forEach(g => { g.matches.forEach(m => { if (m.resultStatus === 'submitted') m.resultStatus = 'approved'; }); csSettle(s, g); })); log('Bulk result approve', ''); done('All approved'); break; }
+    case 'approveAllResults': { S.stages.forEach(s => s.groups.forEach(g => { g.matches.forEach(m => { if (m.resultStatus === 'submitted') { m.resultStatus = 'approved'; notifyMatchResult(m); } }); csSettle(s, g); })); log('Bulk result approve', ''); done('All approved'); break; }
     case 'openFix': openFix = openFix === el.dataset.k ? null : el.dataset.k; render(); break;
     case 'viewShot': { const box = document.createElement('div'); box.className = 'lightbox'; box.innerHTML = '<img alt="Screenshot">'; box.firstChild.src = el.src; box.addEventListener('click', () => box.remove()); document.body.appendChild(box); break; }
     case 'resolve': { const c = S.complaints[el.dataset.i]; const ans = askText(el, 'Reply to the team:', el.dataset.v === 'kept' ? 'Result checked, no change.' : 'Result corrected.'); if (ans === null) return; c.status = el.dataset.v; c.answer = ans; log('Complaint ' + c.status, c.matchLabel); done(); break; }

@@ -109,6 +109,19 @@
     href: 'https://www.youtube.com/watch?v=Jq2aIyjWWlQ' // "Booyah Pass S47 - Stellar Scorpions | Free Fire Official" (Garena Free Fire Global)
   };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // Sponsors from Admin → Ads & sponsors (S.settings.sponsors); with none showing, the empty "Sponsor slot" boxes.
+  function sponsorsHtml(st) {
+    var sp = (Array.isArray(st.sponsors) ? st.sponsors : []).filter(function (s) {
+      return s && s.active && s.name && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(s.logo || '');
+    });
+    if (!sp.length) return Array(SPONSOR_SLOTS + 1).join('<div class="ov-slot">Sponsor slot</div>');
+    return sp.map(function (s) {
+      var inner = '<img src="' + esc(s.logo) + '" alt=""><b>' + esc(s.name) + '</b>';
+      return /^https:\/\/[^\s"'<>]+$/.test(s.link || '')
+        ? '<a class="ov-slot ov-spon" href="' + esc(s.link) + '" target="_blank" rel="noopener noreferrer sponsored" title="' + esc(s.name) + ' (opens their website)">' + inner + '</a>'
+        : '<div class="ov-slot ov-spon">' + inner + '</div>';
+    }).join('');
+  }
   function day(d) { return d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
   function promo() {
     var col = document.querySelector('#app .th-cd') && document.querySelector('#app .grid.ov>div:first-child');
@@ -141,7 +154,7 @@
         '<section class="card ov-card ov-org"><h3 class="ov-h">Organiser &amp; sponsors</h3>' +
           '<div class="ov-org-main"><img src="art/dj-esports.webp" alt=""><div><span>Organised by</span><b>' + esc(org) + '</b></div></div>' +
           '<div class="ov-sub">Sponsors</div>' +
-          '<div class="ov-sponsors">' + Array(SPONSOR_SLOTS + 1).join('<div class="ov-slot">Sponsor slot</div>') + '</div>' +
+          '<div class="ov-sponsors">' + sponsorsHtml(st) + '</div>' +
           '<p class="ov-note">Sponsor this tournament: contact the organiser.</p>' +
         '</section>' +
       '</div>' +

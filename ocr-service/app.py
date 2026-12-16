@@ -115,10 +115,20 @@ def read_shot(img) -> dict:
             p["kills_checked"] = False
             if p["kills"] is None and p.get("kills_box"):   # digit not read: re-read just the digit area
                 x0, y0, x1, y1 = p["kills_box"]; bh = y1 - y0
-                t, s = _rec("rec", img, [x0, y0, int(x0 + 0.75 * bh), y1], scale=4)
-                d = re.sub(r"[^0-9]", "", t.translate(str.maketrans("OoIl|SZB", "00111528")))
+                # The box starts at "Eliminations" itself (no digit in it), so the digit sits just LEFT of it. Reading
+                # the start of the box read the "El" of "Eliminations" as "1" (Dec 2026 test set: 6 wrong kills).
+                # Never reach into the name: "APX AYAAN7" + "0 Eliminations" read the name's own 7 as the kills.
+                left = max(0, int(x0 - 1.1 * bh), (p["box"][2] + 2) if p.get("box") else 0)
+                t, s = _rec("rec", img, [left, y0, int(x0 + 0.1 * bh), y1], scale=4) if x0 - left >= 0.3 * bh else ("", 0.0)
+                # a weak read of the narrow gap is noise ("MBz.OCOMOTHO": "1" at 6%), not a digit
+                d = re.sub(r"[^0-9]", "", t.translate(str.maketrans("OoIl|SZB", "00111528"))) if s >= 0.5 else ""
+                if not d:   # nothing left of the box: the digit may be inside it after all
+                    t, s = _rec("rec", img, [x0, y0, int(x0 + 0.75 * bh), y1], scale=4)
+                    d = re.sub(r"[^0-9]", "", t.translate(str.maketrans("OoIl|SZB", "00111528")))
                 if d:
                     p["kills"], p["kills_conf"], p["kills_checked"] = int(d[:2]), round(s * 0.8, 3), True
+                # show the admin the digit too: the kills picture starts where the name ends
+                p["kills_box"] = [max(0, int(x0 - 1.1 * bh), (p["box"][2] + 2) if p.get("box") else 0), y0, x1, y1]
             # Tamil: the main model cannot read Tamil (it gives Chinese characters or digits instead). Every name is also
             # read with the Tamil model: a confident Tamil reading replaces a weak main reading, otherwise it is sent as an
             # alternative the site may use to find the registered player (alts).

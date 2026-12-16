@@ -934,3 +934,52 @@ html.v2[data-mr] body #app .mcard.is-live>.lv-mark{display:block;height:124px;ma
   html.v2[data-pal="arena"][data-mr] body .frame>.top a[href="#/staff"]:hover{background:rgba(var(--v2-acc-rgb),.14)!important;box-shadow:inset 0 0 0 1px rgba(var(--v2-acc-rgb),.5)!important}
 }
 html.v2[data-pal="arena"][data-mr] body #app .badge.b-bad.b-live{color:#ff8fbf!important;background:rgba(var(--lv-rgb),.22)!important}
+
+/* ===== V3: screens updated on main (Ads & sponsors, WhatsApp templates, sponsors on the Overview). Colour, type and alignment only ===== */
+/* Standings: every number column sits centred under its heading */
+html.v2[data-mr] body #app .card.lb>.tw>table>thead>tr>th:nth-child(n+3),html.v2[data-mr] body #app .card.lb>.tw>table>tbody>tr>td:nth-child(n+3){text-align:center!important}
+html.v2[data-mr] body #app .card.lb>.tw>table>thead>tr>th .boo-ic{display:inline-block;margin-left:auto;margin-right:auto;vertical-align:middle}
+/* WhatsApp templates */
+html.v2[data-mr] body #app .wa-card{background:var(--v2-s2);border-color:var(--v2-line);border-radius:8px}
+html.v2[data-mr] body #app .wa-name{font-family:var(--num);font-weight:500;color:var(--v2-ink)}
+html.v2[data-mr] body #app .wa-phone{background:radial-gradient(120% 90% at 0 0,rgba(var(--v2-acc-rgb),.16),transparent 62%),var(--v2-bg,#0b0d10);border-radius:8px;box-shadow:inset 0 0 0 1px var(--v2-line)}
+html.v2[data-mr] body #app .wa-bubble{background:var(--v2-s3);color:var(--v2-ink);border-radius:2px 8px 8px 8px;box-shadow:inset 2px 0 0 var(--v2-acc)}
+html.v2[data-mr] body #app .wa-val{color:var(--v2-acc);background:rgba(var(--v2-acc-rgb),.14);border-radius:3px;font-weight:500}
+html.v2[data-mr] body #app .wa-foot{color:var(--v2-mute)}
+html.v2[data-mr] body #app .wa-btn{background:var(--v2-s2);color:var(--v2-acc);border-radius:6px;font-family:var(--display);font-weight:500;box-shadow:inset 0 0 0 1px var(--v2-line)}
+html.v2[data-mr] body #app .wa-raw{background:var(--v2-bg,#0b0d10);color:var(--v2-ink2);border-radius:6px;box-shadow:inset 0 0 0 1px var(--v2-line)}
+html.v2[data-mr] body #app .wa-card summary{color:var(--v2-ink2);cursor:pointer}
+html.v2[data-mr] body #app .wa-card summary:hover{color:var(--v2-acc)}
+/* Sponsor list and Overview sponsor slots */
+html.v2[data-mr] body #app .sp-row{border-top-color:var(--v2-line)}
+html.v2[data-mr] body #app .sp-thumb{background:var(--v2-s3);border-radius:6px;box-shadow:inset 0 0 0 1px var(--v2-line)}
+html.v2[data-mr] body #app .sp-thumb.bad{color:var(--v2-loss,#ff3b3b)}
+html.v2[data-mr] body #app .ov-slot.ov-spon{background:var(--v2-s2);border-color:var(--v2-line);border-radius:8px;color:var(--v2-ink)}
+html.v2[data-mr] body #app a.ov-slot.ov-spon:hover{background:rgba(var(--v2-acc-rgb),.1);border-color:rgba(var(--v2-acc-rgb),.5)}
+html.v2[data-mr] body #app .card.lb>.tw>table>thead>tr>th:first-child{text-align:center!important}
+html.v2[data-mr] body #app .card.lb .lb-row td.rk{justify-content:center;justify-items:center}
+/* Overview before the start: neutral tiles, header bands flush with their card */
+html.v2[data-mr] body #app .ov-facts,html.v2[data-mr] body #app .ov-facts div{background:var(--v2-s2)!important;border-color:var(--v2-line)!important}
+html.v2[data-mr] body #app .ov-facts{background:var(--v2-line)!important;border-radius:8px}
+html.v2[data-mr] body #app .th-stats>.th-cd{background:var(--v2-s2)!important}
+html.v2[data-mr] body #app .ov-card>.ov-h{margin:-22px -24px 14px!important;padding-left:24px!important;border-radius:7px 7px 0 0}
+@media(max-width:560px){html.v2[data-mr] body #app .ov-card>.ov-h{margin:-18px -18px 14px!important;padding-left:18px!important}}
+html.v2[data-mr] body #app .ov-slot.ov-spon{border-style:solid}
+html.v2[data-mr] body #app a.ov-slot.ov-spon,html.v2[data-mr] body #app a.ov-slot.ov-spon b{text-decoration:none!important}
+
+/* Opened team row: the match table is plain (no winner highlight), its numbers centred; on phones it stays a real table */
+html.v2[data-mr] body #app .card.lb table.mini :is(th,td):nth-child(n+3){text-align:center!important}
+html.v2[data-mr] body #app .card.lb table.mini tbody tr>td,html.v2[data-mr] body #app .card.lb table.mini tbody tr:first-child>td{background:none!important;box-shadow:none!important;color:var(--v2-ink2)!important}
+html.v2[data-mr] body #app .card.lb table.mini tbody tr:first-child td b,html.v2[data-mr] body #app .card.lb table.mini tbody tr td b{color:#fff!important}
+@media(max-width:700px){
+  html.v2[data-mr] body #app .card.lb tr.lb-detail{display:block!important;padding:0!important}
+  html.v2[data-mr] body #app .card.lb tr.lb-detail>td{display:block!important;width:auto!important;padding:8px 0!important;grid-area:auto!important;background:none!important}
+  html.v2[data-mr] body #app .card.lb table.mini{display:table!important;width:100%!important}
+  html.v2[data-mr] body #app .card.lb table.mini thead{display:table-header-group!important}
+  html.v2[data-mr] body #app .card.lb table.mini tbody{display:table-row-group!important}
+  html.v2[data-mr] body #app .card.lb table.mini tr{display:table-row!important}
+  html.v2[data-mr] body #app .card.lb table.mini :is(th,td){display:table-cell!important;position:static!important;width:auto!important;height:32px!important;padding:0 4px!important;border-radius:0!important;vertical-align:middle!important;font:500 12px/1 var(--num)!important;letter-spacing:0!important}
+  html.v2[data-mr] body #app .card.lb table.mini th{font-size:10px!important;color:var(--v2-mute)!important;white-space:nowrap}
+  html.v2[data-mr] body #app .card.lb table.mini td::after,html.v2[data-mr] body #app .card.lb table.mini td::before{content:none!important}
+}
+html.v2[data-mr] body #app .card.lb td.rk,html.v2[data-mr] body #app table.m-std td:first-child{text-indent:0!important;justify-content:center;justify-items:center}
