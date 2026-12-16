@@ -21,8 +21,8 @@ export interface TeamPayload {
   /** Only when a manager registers the team. */
   manager?: Manager;
   sub?: PlayerRow;
+  /** Always true from the forms: accepting the rules includes WhatsApp updates (owner's decision, 17 Dec 2026). */
   waOptIn?: boolean;
-  newsOptIn?: boolean;
   /** Team logo as base64; always sent by the registration forms. */
   logo?: string;
 }
@@ -58,8 +58,6 @@ export function TeamForm({
   const [sub, setSub] = useState<PlayerRow>(initial?.sub ? { ...initial.sub } : blank());
   const [logo, setLogo] = useState<string | null>(null);
   const [agree, setAgree] = useState(edit);
-  const [waOptIn, setWaOptIn] = useState(true);
-  const [news, setNews] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -79,7 +77,7 @@ export function TeamForm({
     setError(null);
     try {
       const hasSub = Object.values(sub).some((v) => v.trim());
-      await onSubmit({ name: name.trim(), players, ...(manages ? { manager: { name: mgr.ign, uid: mgr.uid, mobile: mgr.mobile, email: mgr.email } } : {}), ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn, newsOptIn: news, logo: logoData(logo!) }) });
+      await onSubmit({ name: name.trim(), players, ...(manages ? { manager: { name: mgr.ign, uid: mgr.uid, mobile: mgr.mobile, email: mgr.email } } : {}), ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn: true, logo: logoData(logo!) }) });
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError('Something went wrong. Please try again.', 0));
     } finally {
@@ -171,20 +169,13 @@ export function TeamForm({
           onChange={(k, v) => setSub((s) => ({ ...s, [k]: v }))}
         />
         {edit ? null : (
-          <>
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
-              <input type="checkbox" name="waOptIn" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} /> Send our Team ID and match updates to
-              {manages ? <>the manager&apos;s and the captain&apos;s</> : <>the captain&apos;s</>} WhatsApp.
-            </label>
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
-              <input type="checkbox" name="newsOptIn" checked={news} onChange={(e) => setNews(e.target.checked)} /> Also tell the {manages ? 'manager and the captain' : 'captain'} on WhatsApp when the
-              next tournament opens. (optional)
-            </label>
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
-              <input type="checkbox" name="agree" checked={agree} onChange={(e) => setAgree(e.target.checked)} required /> I accept the{' '}
-              <Link href="/info">rules</Link> and confirm all players are 18+ or have a parent&apos;s permission.
-            </label>
-          </>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
+            <input type="checkbox" name="agree" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
+            <span>
+              I accept the <Link href="/info">rules</Link> and confirm all players are 18+ or have a parent&apos;s permission. Team ID and match
+              updates are sent to the {manages ? <>manager&apos;s and captain&apos;s</> : <>captain&apos;s</>} WhatsApp.
+            </span>
+          </label>
         )}
         <div className="row" style={{ marginTop: 14 }}>
           <button className="btn btn-lg" type="submit" disabled={busy}>

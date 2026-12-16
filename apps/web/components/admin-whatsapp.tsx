@@ -143,7 +143,7 @@ export function AdminWhatsapp({ tournamentId, onChanged }: { tournamentId: strin
           </span>
         </p>
         <p className="small muted">
-          Only captains who ticked the WhatsApp box when registering get automatic messages. Passwords are never sent on WhatsApp; login links go by email.
+          Teams that register on the website agree to WhatsApp updates when they accept the rules; imported teams do not get automatic messages. Passwords are never sent on WhatsApp; login links go by email.
         </p>
         {log ? (
           <div className="tw" style={{ marginTop: 10 }}>
@@ -441,7 +441,7 @@ function TemplatesCard({ tournamentId, news, onRemind }: { tournamentId: string;
         </form>
         <p className="small muted" style={{ margin: '6px 0 0' }}>
           WhatsApp allows news like this only for people who asked for it, so it goes to captains who ticked &ldquo;tell me when the next tournament opens&rdquo;
-          at registration.{d.full ? '' : ' Until the templates are approved in Meta, send it with the Send button below.'}
+          at registration. The form no longer asks this, so newly registered teams are not included.{d.full ? '' : ' Until the templates are approved in Meta, send it with the Send button below.'}
         </p>
       </details>
       <div className="wa-grid">
