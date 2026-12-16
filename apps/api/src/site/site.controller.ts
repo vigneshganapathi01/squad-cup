@@ -58,7 +58,7 @@ export class SiteController {
     return res.end(f.data.subarray(r[0], r[1] + 1));
   }
 
-  @RequirePermissions('announcement.publish')
+  @RequirePermissions('tournament.manage')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post('admin/tournaments/:id/media')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_VIDEO_BYTES + 1, files: 1, fields: 0, parts: 1 } }))

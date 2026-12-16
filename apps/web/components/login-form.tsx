@@ -23,7 +23,9 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
     setError('');
     try {
       const body = kind === 'team' ? { login, password } : { email: login, password };
-      const r = await api<{ accessToken: string }>(`/auth/${kind}/login`, { method: 'POST', json: body });
+      const r = await api<{ accessToken: string; setPassword?: string }>(`/auth/${kind}/login`, { method: 'POST', json: body });
+      // First login of an admin with the emailed password: choose their own first.
+      if (r.setPassword) return router.push(`/set-password#token=${r.setPassword}`);
       setAccessToken(r.accessToken);
       if (kind === 'team') markTeamDevice();
       router.push(kind === 'team' ? '/team' : '/admin');

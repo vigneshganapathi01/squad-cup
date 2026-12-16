@@ -11,7 +11,8 @@ import { AdminStages } from '@/components/admin-stages';
 import { AdminRoom, AdminResults } from '@/components/admin-room';
 import { AdminAds } from '@/components/admin-ads';
 import { AdminDashboard, type AdminCounts } from '@/components/admin-dashboard';
-import { ADMIN_NAV, type AdminView } from '@/components/admin-nav';
+import { ADMIN_NAV, VIEW_NEEDS, type AdminView } from '@/components/admin-nav';
+import { AdminStaff } from '@/components/admin-staff';
 import { AdminComplaints, AdminLog, downloadCsv } from '@/components/admin-ops';
 import { Settings, type StaffTournament } from '@/components/admin-settings';
 import { AdminWhatsapp } from '@/components/admin-whatsapp';
@@ -45,6 +46,8 @@ const FILTERS = ['all', 'pending', 'approved', 'waitlist', 'rejected', 'withdraw
 export default function AdminPage() {
   const router = useRouter();
   const { data: tournaments, state, error, reload } = useAuthed<StaffTournament[]>('/admin/tournaments');
+  const { data: me } = useAuthed<{ user?: { name: string; email: string }; permissions?: string[] }>('/auth/me');
+  const allowed = (v: AdminView) => !VIEW_NEEDS[v] || !!me?.permissions?.includes(VIEW_NEEDS[v]);
   const [picked, setPicked] = useState<string | null>(null);
   const [view, setView] = useState<AdminView>('dashboard');
   const [counts, setCounts] = useState<AdminCounts | null>(null);
@@ -95,7 +98,7 @@ export default function AdminPage() {
         {ADMIN_NAV.map(([title, items]) => (
           <Fragment key={title}>
             <div className="side-h">{title}</div>
-            {items.map(([v, label, icon, count]) => {
+            {items.filter(([v]) => allowed(v)).map(([v, label, icon, count]) => {
               const waiting = (counts && count?.(counts)) || 0;
               return (
                 <a key={v} href={`#${v}`} className={view === v ? 'on' : ''} onClick={(e) => (e.preventDefault(), go(v))}>
@@ -133,7 +136,9 @@ export default function AdminPage() {
           >
             Sign out
           </a>
-          <span className="muted small">Signed in as staff</span>
+          <span className="muted small" style={{ overflowWrap: 'anywhere' }}>
+            {me?.user ? `${me.user.email} · ${allowed('admins') ? 'Super admin' : 'Admin'}` : 'Signed in as staff'}
+          </span>
         </div>
       </aside>
       <div className="admin-main">
@@ -160,7 +165,9 @@ export default function AdminPage() {
               setFix(m);
             }}
           />
-        ) : view === 'ads' ? (
+        ) : view === 'admins' && allowed('admins') ? (
+          <AdminStaff />
+        ) : view === 'ads' && allowed('ads') ? (
           <AdminAds tournamentId={t.id} />
         ) : view === 'log' ? (
           <AdminLog />

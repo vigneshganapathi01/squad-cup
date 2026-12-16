@@ -44,6 +44,7 @@ export class AuthController {
   @HttpCode(200)
   async staffLogin(@Body(new ZodPipe(staffLogin)) b: z.infer<typeof staffLogin>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.staffLogin(b.email, b.password, req.ip, req.get('user-agent'));
+    if ('setPassword' in r) return r;
     setRefreshCookie(res, r.refresh.raw);
     return { accessToken: r.access, who: r.who };
   }

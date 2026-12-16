@@ -33,6 +33,11 @@ export class AuthService {
       throw new UnauthorizedException(WRONG);
     }
     await this.prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+    if (user.mustChangePassword) {
+      // The emailed password opens no session: it only leads to choosing their own (30 minutes to do it).
+      const link = await this.prisma.$transaction((tx) => createPasswordLink(tx, 'SET_PASSWORD', { userId: user.id }, 30 * 60_000));
+      return { setPassword: link.token };
+    }
     const subject = { type: 'staff' as const, userId: user.id };
     const refresh = await this.tokens.issueRefresh(subject, ua);
     return { access: this.tokens.signAccess(subject), refresh, who: { type: 'staff', name: user.name, email: user.email } };
@@ -130,7 +135,7 @@ export class AuthService {
         return { kind: 'team' as const };
       }
       if (t.userId) {
-        await tx.user.update({ where: { id: t.userId }, data: { passwordHash: hash, failedLogins: 0, lockedUntil: null } });
+        await tx.user.update({ where: { id: t.userId }, data: { passwordHash: hash, mustChangePassword: false, failedLogins: 0, lockedUntil: null } });
         await tx.refreshToken.updateMany({ where: { userId: t.userId, revokedAt: null }, data: { revokedAt: now } });
         await this.audit.log(null, { action: 'auth.staff_password_set', entity: 'user', entityId: t.userId }, tx);
         return { kind: 'staff' as const };

@@ -83,6 +83,22 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
           why: CAPTAIN,
         }),
       };
+    case 'admin-login':
+      return {
+        subject: 'Justice Arena: Your admin login',
+        html: accountMail({
+          title: 'Your admin login',
+          hello: `Hello ${esc(d.name)},`,
+          lines: [
+            'You have been given admin access to Justice Arena. Use these details to sign in:',
+            `Admin ID: <b>${esc(d.code)}</b><br>Email: <b>${esc(d.email)}</b><br>Password: <b style="font-family:Consolas,Menlo,monospace">${esc(d.tempPassword)}</b>`,
+            'When you sign in for the first time, you will be asked to choose your own password.',
+          ],
+          button: { link: d.loginUrl, text: 'Open the staff login' },
+          after: ['Please do not share these details with anyone. If you were not expecting this email, please ignore it.'],
+          why: 'You received this email because the Justice Arena super admin gave this address an admin login.',
+        }),
+      };
     case 'staff-reset-password':
       return {
         subject: 'Justice Arena: Reset your staff password',

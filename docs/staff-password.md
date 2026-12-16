@@ -18,3 +18,10 @@ cd apps/api && CA="$(mktemp)" && gcloud secrets versions access latest --secret 
 ```
 
 It only works for an existing staff login, and each use is written to the activity log.
+
+## Admins (Admin → Admins)
+
+Only the super admin (`official@justicearena.org`) sees this page. Adding a person (name, email, number) makes an Admin ID
+(AD-0002 …) and emails them their login and a first password. That password only opens "Set your password", so the one in the
+inbox stops working after the first sign-in. **Edit** changes the details, sends a new password, or stops the access at once.
+Admins can use everything except Ads & sponsors and this page; the server refuses both too, not only the menu.

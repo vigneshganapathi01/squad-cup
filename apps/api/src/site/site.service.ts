@@ -65,14 +65,15 @@ export class SiteService {
     });
   }
 
+  /** Used by Ads & sponsors (super admin) and by Settings → Tournament logo (every admin, images only). */
   async upload(p: Principal, tournamentId: string, file: Upload | undefined) {
-    this.need(p, tournamentId);
+    if (!can(p, 'tournament.manage', tournamentId)) throw new ForbiddenException('You do not have permission for this');
     // Files nobody used within a day (the form was closed before saving) are removed.
     const logos = await this.prisma.team.findMany({ where: { tournamentId, logoKey: { not: null } }, select: { logoKey: true } });
     await this.prisma.media.deleteMany({
       where: { id: { notIn: logos.map((x) => x.logoKey!) }, tournamentId, isPublic: true, createdAt: { lt: new Date(Date.now() - 86_400_000) }, ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} } },
     });
-    const m = await this.store(tournamentId, file, true);
+    const m = await this.store(tournamentId, file, true, !can(p, 'announcement.publish', tournamentId));
     return { id: m.id, kind: m.mime.startsWith('video/') ? 'video' : 'image', url: mediaPath(m.id) };
   }
 

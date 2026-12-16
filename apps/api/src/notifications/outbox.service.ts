@@ -12,6 +12,7 @@ export interface EmailMessage {
     | 'team-decision'
     | 'set-password'
     | 'reset-password'
+    | 'admin-login'
     | 'staff-reset-password'
     | 'wildcard-invite'
     | 'stage-group'

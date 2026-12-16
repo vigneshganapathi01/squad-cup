@@ -16,6 +16,8 @@ import { EmailSenderService } from './notifications/email-sender.service';
 import { WhatsappSenderService } from './notifications/whatsapp-sender.service';
 import { OcrController } from './ocr/ocr.controller';
 import { OcrService } from './ocr/ocr.service';
+import { StaffController } from './staff/staff.controller';
+import { StaffService } from './staff/staff.service';
 import { SiteController } from './site/site.controller';
 import { SiteService } from './site/site.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -51,6 +53,7 @@ class CoreModule {}
     CompetitionController,
     OpsController,
     SiteController,
+    StaffController,
     DemoToolsController,
   ],
   providers: [
@@ -63,6 +66,7 @@ class CoreModule {}
     DemoToolsService,
     OpsService,
     SiteService,
+    StaffService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_FILTER, useClass: PrismaErrorsFilter },
   ],

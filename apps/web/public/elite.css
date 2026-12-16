@@ -547,3 +547,7 @@ html body .groupcard li span.av.av-logo{overflow:visible}
 .role-pick b{display:block;font-size:15px;color:var(--ink)}
 .role-pick small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.35;color:var(--muted)}
 .team-switch{margin:0 0 14px}
+
+/* Admin → Admins */
+.staff-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.staff-list{margin-top:16px;overflow-x:auto}

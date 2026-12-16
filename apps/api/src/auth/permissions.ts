@@ -16,7 +16,7 @@ export const PERMISSIONS = {
 
 export type PermissionId = keyof typeof PERMISSIONS;
 
-/** Default roles (owner can add custom roles later). Note: room creators cannot approve results (fixes S-01). */
+/** Default roles (owner can add custom roles later). Ads & sponsors and the Admins section are for the super admin only. Note: room creators cannot approve results (fixes S-01). */
 export const DEFAULT_ROLES: Record<string, { name: string; permissions: PermissionId[] }> = {
   super_admin: { name: 'Super admin', permissions: Object.keys(PERMISSIONS) as PermissionId[] },
   tournament_admin: {
@@ -31,7 +31,6 @@ export const DEFAULT_ROLES: Record<string, { name: string; permissions: Permissi
       'result.approve',
       'ocr.run',
       'complaint.answer',
-      'announcement.publish',
       'audit.view',
     ],
   },

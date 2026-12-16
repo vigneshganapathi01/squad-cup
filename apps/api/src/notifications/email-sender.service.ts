@@ -4,8 +4,8 @@ import { env } from '../config/env';
 import { renderEmail } from './email-templates';
 
 const MAX_ATTEMPTS = 5;
-/** Payload keys that hold one-time links; blanked once the email is sent. */
-const SECRET_KEYS = ['link'];
+/** Payload keys that hold one-time links or a first password; blanked once the email is sent. */
+const SECRET_KEYS = ['link', 'tempPassword'];
 
 /**
  * Sends queued emails (message_outbox, channel EMAIL) through Brevo. Runs inside the API: every 15 seconds,

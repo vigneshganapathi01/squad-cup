@@ -12,9 +12,12 @@ export type AdminView =
   | 'complaints'
   | 'ads'
   | 'settings'
+  | 'admins'
   | 'log';
 
 type Item = [view: AdminView, label: string, icon: string, count?: (n: AdminCounts) => number];
+/** Sections only for staff with this permission (the super admin). The server checks it too. */
+export const VIEW_NEEDS: Partial<Record<AdminView, string>> = { ads: 'announcement.publish', admins: 'staff.manage' };
 /** Admin sidebar, in the demo's three parts. The number is what waits for a person. */
 export const ADMIN_NAV: Array<[title: string, items: Item[]]> = [
   [
@@ -40,6 +43,7 @@ export const ADMIN_NAV: Array<[title: string, items: Item[]]> = [
     'System',
     [
       ['ads', 'Ads & sponsors', 'admin/ads'],
+      ['admins', 'Admins', 'admin/admins'],
       ['settings', 'Settings', 'admin/settings'],
       ['log', 'Activity log', 'admin/log'],
     ],

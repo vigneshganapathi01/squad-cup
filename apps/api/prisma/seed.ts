@@ -81,7 +81,7 @@ async function main() {
 
     const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
     if (adminEmail) {
-      const user = await prisma.user.upsert({ where: { email: adminEmail }, update: {}, create: { email: adminEmail, name: 'Owner' } });
+      const user = await prisma.user.upsert({ where: { email: adminEmail }, update: {}, create: { email: adminEmail, name: 'Owner', code: 'AD-0001' } });
       const hasRole = await prisma.userRole.findFirst({ where: { userId: user.id, roleId: 'super_admin', tournamentId: null } });
       if (!hasRole) await prisma.userRole.create({ data: { userId: user.id, roleId: 'super_admin' } });
       if (!user.passwordHash) {
