@@ -27,7 +27,7 @@ export function Registered({ r, tournamentName }: { r: RegisterResult; tournamen
         </div>
       ) : null}
       <div className="rd-id">
-        <Avatar name={r.name} size={64} />
+        <Avatar name={r.name} logoUrl={r.logoUrl} size={64} />
         <div className="rd-id-t">
           <span>Team ID</span>
           <div className="big-code">{r.code}</div>
@@ -56,9 +56,25 @@ export function Registered({ r, tournamentName }: { r: RegisterResult; tournamen
         )}
       </p>
       <div className="notice" style={{ textAlign: 'left' }}>
-        📧 We emailed a link to <b>{r.emailTo}</b> to set your team password. Check spam if you don&apos;t see the email in a few minutes.
-        <br />
-        Then log in on <b>My Team</b> with your captain email or Team ID and that password.
+        {r.manager ? (
+          <>
+            Manager ID: <b>{r.manager.code}</b>
+            <br />
+            {r.manager.hasLogin ? (
+              <>This team is now in your list. Log in on <b>My Team</b> with the password you already have.</>
+            ) : (
+              <>📧 We emailed a link to <b>{r.manager.emailTo}</b> to set your manager password. Then log in on <b>My Team</b> with your email or Manager ID.</>
+            )}
+            <br />
+            The captain gets a separate link for the team login at <b>{r.emailTo}</b>.
+          </>
+        ) : (
+          <>
+            📧 We emailed a link to <b>{r.emailTo}</b> to set your team password. Check spam if you don&apos;t see the email in a few minutes.
+            <br />
+            Then log in on <b>My Team</b> with your captain email or Team ID and that password.
+          </>
+        )}
       </div>
       <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
         <Link className="btn" href="/login">

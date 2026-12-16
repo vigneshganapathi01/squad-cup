@@ -2,9 +2,11 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
+import { mediaPath } from '../common/media-path';
 import { createPasswordLink } from '../auth/action-links';
 import { can, Principal } from '../auth/principal';
-import { buildRoster, CleanPlayer, isActive, RegistrationInput, registrationSchema } from './registration-rules';
+import { buildRoster, CleanPlayer, contactErrors, isActive, RegistrationInput, registrationSchema } from './registration-rules';
+import { saveTeamLogo } from './team-logo';
 import { RegistrationsService } from './registrations.service';
 
 const ACTIVE = { notIn: ['REJECTED', 'WITHDRAWN'] as ('REJECTED' | 'WITHDRAWN')[] };
@@ -108,10 +110,13 @@ export class TeamToolsService {
     return this.prisma.$transaction(async (tx) => {
       const t = await tx.team.findUniqueOrThrow({
         where: { id: teamId },
-        select: { id: true, code: true, name: true, status: true, _count: { select: { groupEntries: true, results: true } } },
+        select: { id: true, code: true, name: true, status: true, logoKey: true, managerId: true, _count: { select: { groupEntries: true, results: true } } },
       });
       // Group places, results, check-ins, complaints, tokens and requests go with it (ON DELETE CASCADE).
       await tx.team.delete({ where: { id: teamId } });
+      if (t.logoKey) await tx.media.deleteMany({ where: { id: t.logoKey } });
+      // A manager without any team left is gone too, so a wrong mobile or email can be registered again correctly.
+      if (t.managerId) await tx.manager.deleteMany({ where: { id: t.managerId, teams: { none: {} } } });
       await this.audit.log(
         p,
         {
@@ -141,21 +146,37 @@ export class TeamToolsService {
     return team;
   }
 
+  /** A new link for the manager's own login (Manager ID or email + password). */
+  private async queueManagerLogin(tx: Tx, managerId: string) {
+    const m = await tx.manager.findUniqueOrThrow({ where: { id: managerId }, include: { tournament: { select: { name: true } } } });
+    const link = await createPasswordLink(tx, 'SET_PASSWORD', { managerId });
+    await this.outbox.queueEmail(tx, {
+      key: `login:${m.id}:${link.id}`,
+      to: m.email,
+      template: 'set-password',
+      payload: { tournament: m.tournament.name, managerCode: m.code, link: link.url, expiresAt: link.expiresAt.toISOString() },
+    });
+    return m;
+  }
+
   async sendLogin(p: Principal, teamId: string, ip?: string) {
     const { tournamentId } = await this.teamOf(teamId);
     this.need(p, 'registration.approve', tournamentId);
     return this.prisma.$transaction(async (tx) => {
+      const peek = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { managerId: true } });
+      const manager = peek.managerId ? await this.queueManagerLogin(tx, peek.managerId) : null;
       const team = await this.queueLogin(tx, teamId);
+      const to = [manager?.email, team.loginEmail].filter(Boolean).join(' and ');
       await this.audit.log(
         p,
-        { action: 'team.login_sent', entity: 'team', entityId: teamId, summary: `${team.code} ${team.name} → ${team.loginEmail}`, ip },
+        { action: 'team.login_sent', entity: 'team', entityId: teamId, summary: `${team.code} ${team.name} → ${to}`, ip },
         tx,
       );
-      return { to: team.loginEmail };
+      return { to };
     });
   }
 
-  /** Every active team that has not set its own password yet. */
+  /** Every manager and active team that has not set a password yet (managers first). */
   async sendMissingLogins(p: Principal, tournamentId: string, ip?: string) {
     this.need(p, 'registration.approve', tournamentId);
     const teams = await this.prisma.team.findMany({
@@ -163,10 +184,16 @@ export class TeamToolsService {
       orderBy: { createdAt: 'asc' },
       select: { id: true },
     });
-    const ids = teams.slice(0, MAX_BULK_LOGINS).map((t) => t.id);
-    for (const id of ids) await this.prisma.$transaction((tx) => this.queueLogin(tx, id));
+    const managers = await this.prisma.manager.findMany({
+      where: { tournamentId, passwordHash: null, teams: { some: { status: ACTIVE } } },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    const wanted = [...managers.map((m) => ({ id: m.id, manager: true })), ...teams.map((t) => ({ id: t.id, manager: false }))];
+    const ids = wanted.slice(0, MAX_BULK_LOGINS);
+    for (const x of ids) await this.prisma.$transaction(async (tx) => void (x.manager ? await this.queueManagerLogin(tx, x.id) : await this.queueLogin(tx, x.id)));
     await this.audit.log(p, { action: 'team.logins_sent', entity: 'tournament', entityId: tournamentId, summary: `${ids.length} login emails queued`, ip });
-    return { queued: ids.length, left: teams.length - ids.length };
+    return { queued: ids.length, left: wanted.length - ids.length };
   }
 
   // ───────────── Squad edit (team before approval, admin any time) ─────────────
@@ -177,29 +204,43 @@ export class TeamToolsService {
    */
   private async saveRoster(tx: Tx, teamId: string, input: RegistrationInput, renameAllowed: boolean) {
     await tx.$queryRaw`SELECT id FROM arena.teams WHERE id = ${teamId} FOR UPDATE`;
-    const team = await tx.team.findUniqueOrThrow({ where: { id: teamId }, include: { tournament: { include: { game: true } }, members: true } });
+    const team = await tx.team.findUniqueOrThrow({ where: { id: teamId }, include: { tournament: { include: { game: true } }, members: true, manager: true } });
     const name = renameAllowed ? input.name : team.name;
-    const [members, teams] = await Promise.all([
+    // Only the admin (who may rename) can change a manager's details; a captain's team stays a captain's team.
+    const old = team.manager ? { name: team.manager.name, mobile: team.manager.mobile, uid: team.manager.gameUid, email: team.manager.email } : undefined;
+    const manager = old && (renameAllowed && input.manager ? input.manager : old);
+    const [members, teams, managers] = await Promise.all([
       tx.teamMember.findMany({ where: { activeTournamentId: team.tournamentId, teamId: { not: teamId } }, select: { ign: true, gameUid: true, mobile: true } }),
       tx.team.findMany({ where: { tournamentId: team.tournamentId, status: ACTIVE, id: { not: teamId } }, select: { name: true, loginEmail: true } }),
+      this.regs.managers(tx, team.tournamentId),
     ]);
     const check = buildRoster(
-      { ...input, name },
+      { ...input, name, manager },
       { players: members.map((m) => ({ name: m.ign, uid: m.gameUid, mobile: m.mobile })), teamNames: teams.map((x) => x.name) },
       new RegExp(team.tournament.game.uidPattern),
     );
     if (!check.ok) throw new BadRequestException({ message: 'Please fix these problems', errors: check.errors });
     const loginEmail = check.roster[0].email!.toLowerCase();
-    if (teams.some((x) => x.loginEmail === loginEmail)) throw new ConflictException(`The captain email ${loginEmail} is already used by another team`);
+    const active = isActive(team.status);
+    const clash = contactErrors(
+      { email: loginEmail, manager: manager && { ...manager, id: team.managerId! }, players: check.roster },
+      teams.map((x) => x.loginEmail),
+      managers,
+      members.map((m) => ({ uid: m.gameUid, mobile: m.mobile })),
+    );
+    if (clash.length) throw new ConflictException({ message: 'Please fix these problems', errors: clash });
 
     await this.writeRoster(tx, team, check.roster);
-    const active = isActive(team.status);
+    if (team.manager && manager && manager !== old) {
+      await tx.manager.update({ where: { id: team.manager.id }, data: { name: manager.name, mobile: manager.mobile, gameUid: manager.uid, email: manager.email } });
+      await this.outbox.managerChanged(tx, team, team.manager, manager);
+    }
     await tx.team.update({
       where: { id: teamId },
       data: { name, activeName: active ? name.toLowerCase() : null, loginEmail, activeLoginEmail: active ? loginEmail : null },
     });
-    const old = team.members.find((m) => m.isCaptain);
-    if (active) await this.outbox.loginChanged(tx, team, { email: team.loginEmail, mobile: old?.mobile, ign: old?.ign });
+    const cap = team.members.find((m) => m.isCaptain);
+    if (active) await this.outbox.loginChanged(tx, team, { email: team.loginEmail, mobile: cap?.mobile, ign: cap?.ign });
     return { team, before: team.members.map((m) => `${m.slot}:${m.ign}`).join(', '), after: check.roster.map((m) => `${m.slot}:${m.ign}`).join(', ') };
   }
 
@@ -245,6 +286,25 @@ export class TeamToolsService {
         tx,
       );
       return { saved: true };
+    });
+  }
+
+  /** The team changes its logo until it is approved. An approved team without a logo can still add one, once. */
+  async teamSetLogo(teamId: string, logo: Buffer) {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM arena.teams WHERE id = ${teamId} FOR UPDATE`;
+      const t = await tx.team.findUniqueOrThrow({ where: { id: teamId }, select: { status: true, logoKey: true, tournamentId: true, code: true, name: true } });
+      if (!isActive(t.status)) throw new BadRequestException('Your team is not in the tournament, so the logo cannot be changed.');
+      if (t.status === 'APPROVED' && t.logoKey) throw new BadRequestException('Your team is approved, so the logo is locked. Ask the organiser.');
+      const logoKey = await saveTeamLogo(tx, t.tournamentId, logo);
+      await tx.team.update({ where: { id: teamId }, data: { logoKey } });
+      if (t.logoKey) await tx.media.deleteMany({ where: { id: t.logoKey } });
+      await this.audit.log(
+        { type: 'team', id: teamId, tournamentId: t.tournamentId },
+        { action: 'team.logo_updated', entity: 'team', entityId: teamId, summary: `${t.code} ${t.name}` },
+        tx,
+      );
+      return { logoUrl: mediaPath(logoKey) };
     });
   }
 
@@ -331,6 +391,10 @@ export class TeamToolsService {
     );
     if (!check.ok)
       throw new BadRequestException({ message: 'Please fix these problems', errors: check.errors.map((e) => e.replace(`Player ${s.slot}:`, 'New player:')) });
+    if (await tx.manager.count({ where: { tournamentId: team.tournamentId, OR: [{ gameUid: s.uid.trim() }, { mobile: s.mobile }] } }))
+      throw new BadRequestException('New player: this UID or mobile number belongs to a team manager');
+    if (s.slot === 1 && s.email && (await tx.manager.count({ where: { tournamentId: team.tournamentId, email: s.email.toLowerCase() } })))
+      throw new BadRequestException('New player: this email belongs to a team manager');
     return check.roster;
   }
 
@@ -395,16 +459,17 @@ export class TeamToolsService {
         where: { id: r.id },
         data: { status: approve ? 'APPROVED' : 'REJECTED', answer: answer?.trim() || null, decidedAt: new Date() },
       });
-      const cap = await tx.teamMember.findFirst({ where: { teamId: team.id, isCaptain: true }, select: { ign: true, mobile: true } });
+      const cap = (await this.outbox.captains(tx, [team.id])).get(team.id);
       if (cap) {
         await this.outbox.queueWhatsapp(tx, {
+          teamId: team.id,
           key: `sub:${r.id}`,
           to: cap.mobile,
           template: 'substitute-update',
           payload: {
             tournamentId: team.tournamentId,
             team: team.name,
-            captain: cap.ign,
+            captain: cap.captain,
             leaves: out?.ign ?? `Player ${r.slot}`,
             comesIn: r.ign,
             approved: approve,

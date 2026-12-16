@@ -58,7 +58,7 @@ export class EmailSenderService implements OnModuleInit, OnModuleDestroy {
           ORDER BY created_at LIMIT ${limit} FOR UPDATE SKIP LOCKED`;
         if (!ids.length) return [];
         await tx.messageOutbox.updateMany({ where: { id: { in: ids.map((x) => x.id) } }, data: { status: 'SENDING', attempts: { increment: 1 } } });
-        return tx.messageOutbox.findMany({ where: { id: { in: ids.map((x) => x.id) } } });
+        return tx.messageOutbox.findMany({ where: { id: { in: ids.map((x) => x.id) } }, orderBy: { createdAt: 'asc' } });
       });
       for (const m of rows) {
         try {

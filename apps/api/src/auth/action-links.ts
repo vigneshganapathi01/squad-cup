@@ -12,7 +12,7 @@ export const RESET_PASSWORD_HOURS = 2;
 export async function createPasswordLink(
   tx: Tx,
   kind: 'SET_PASSWORD' | 'RESET_PASSWORD',
-  owner: { teamId?: string; userId?: string },
+  owner: { teamId?: string; userId?: string; managerId?: string },
 ) {
   const raw = randomToken();
   const ttl = kind === 'SET_PASSWORD' ? SET_PASSWORD_DAYS * 86_400_000 : RESET_PASSWORD_HOURS * 3_600_000;
@@ -22,6 +22,7 @@ export async function createPasswordLink(
       tokenHash: sha256(raw),
       teamId: owner.teamId ?? null,
       userId: owner.userId ?? null,
+      managerId: owner.managerId ?? null,
       expiresAt: new Date(Date.now() + ttl),
     },
   });

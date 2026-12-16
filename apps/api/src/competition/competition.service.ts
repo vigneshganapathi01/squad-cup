@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as E from '@justice/engine';
 import { checkCapacity, checkPlaces } from '../tournaments/tournaments.service';
+import { mediaPath } from '../common/media-path';
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
@@ -389,7 +390,7 @@ export class CompetitionService {
     const target = rr.target;
     const teamOf = (id: string) => {
       const x = byId.get(id);
-      return x ? { id: x.id, code: x.code, name: x.name, wildCard: x.entry === 'WILDCARD' } : { id, code: '', name: 'Unknown team', wildCard: false };
+      return x ? { id: x.id, code: x.code, name: x.name, logoUrl: mediaPath(x.logoKey), wildCard: x.entry === 'WILDCARD' } : { id, code: '', name: 'Unknown team', logoUrl: null, wildCard: false };
     };
     const outStages = stages.map((s) => {
       const scfg = cfgOf(s);
@@ -933,6 +934,7 @@ export class CompetitionService {
       if (r.noShow || !cap) continue;
       const other = m.results.find((x) => x.teamId !== r.teamId);
       await this.outbox.queueWhatsapp(tx, {
+        teamId: r.teamId,
         key: `match-result:${matchId}:${r.teamId}`,
         to: cap.mobile,
         template: 'match-result',
@@ -971,6 +973,7 @@ export class CompetitionService {
             const cap = caps.get(id);
             if (!cap) continue;
             await this.outbox.queueWhatsapp(tx, {
+              teamId: id,
               key: `match-reminder:${m.id}:${m.scheduledAt?.getTime() ?? 0}:${id}`,
               to: cap.mobile,
               template: 'match-reminder',
@@ -1121,6 +1124,7 @@ export class CompetitionService {
           const cap = caps.get(id);
           if (!cap) continue;
           await this.outbox.queueWhatsapp(tx, {
+            teamId: id,
             key: `match-room:${matchId}:${id}:${roomId}`,
             to: cap.mobile,
             template: 'match-room',

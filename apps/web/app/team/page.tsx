@@ -6,12 +6,21 @@ import { Avatar, StatusBadge } from '@/lib/look';
 import type { Member, TeamStatus } from '@/lib/types';
 import { useAuthed } from '@/lib/use-session';
 import { TeamComplaints } from '@/components/team-complaints';
+import { TeamSwitch } from '@/components/team-switch';
+import { TeamLogoCard } from '@/components/team-logo-card';
 import { SquadCard, SubRequestCard } from '@/components/team-squad';
 import { TeamMatches, useTeamMatches, type TeamStage } from '@/components/team-matches';
 
 interface MyTeam {
+  id: string;
+  manager: { name: string; code: string } | null;
+  /** True when the manager is logged in (false for the captain of a managed team). */
+  asManager: boolean;
+  /** All active teams of the logged-in manager (empty for a captain). */
+  teams: Array<{ id: string; code: string; name: string; status: TeamStatus }>;
   code: string;
   name: string;
+  logoUrl: string | null;
   entry: 'SLOT' | 'WILDCARD';
   status: TeamStatus;
   slotNo: number | null;
@@ -72,7 +81,7 @@ export default function TeamPage() {
     <>
       <div className="row between">
         <div className="row" style={{ gap: 14 }}>
-          <Avatar name={t.name} size={64} />
+          <Avatar name={t.name} logoUrl={t.logoUrl} size={64} />
           <div>
             <h1>
               {t.name} {t.entry === 'WILDCARD' ? <span className="badge b-wc">Wild Card</span> : null}
@@ -86,6 +95,7 @@ export default function TeamPage() {
           Log out
         </button>
       </div>
+      {t.asManager && t.manager ? <TeamSwitch current={t.id} teams={t.teams} manager={t.manager} /> : null}
       <div className="next">
         <div className="label">{na.label}</div>
         <div className="main">{na.main}</div>
@@ -102,6 +112,9 @@ export default function TeamPage() {
           </p>
         </div>
       </div>
+      {t.status === 'PENDING' || t.status === 'WAITLIST' || (t.status === 'APPROVED' && !t.logoUrl) ? (
+        <TeamLogoCard logoUrl={t.logoUrl} onSaved={reload} />
+      ) : null}
       {tm.data ? <TeamMatches data={tm.data} reload={tm.reload} /> : null}
       {t.status === 'APPROVED' ? <SubRequestCard members={t.members} /> : null}
       {t.status === 'APPROVED' ? <TeamComplaints stages={tm.data ?? []} /> : null}

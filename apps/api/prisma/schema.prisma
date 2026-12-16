@@ -108,6 +108,8 @@ model RefreshToken {
   subjectType SubjectType @map("subject_type")
   userId      String?     @map("user_id") @db.Char(36)
   teamId      String?     @map("team_id") @db.VarChar(40)
+  /// Set when a manager is logged in: team_id is then the team they have open.
+  managerId   String?     @map("manager_id") @db.Char(36)
   tokenHash   String      @unique @map("token_hash") @db.Char(64)
   familyId    String      @map("family_id") @db.Char(36)
   expiresAt   DateTime    @map("expires_at") @db.Timestamptz(3)
@@ -116,12 +118,14 @@ model RefreshToken {
   userAgent   String?     @map("user_agent") @db.VarChar(255)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
-  team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team    Team?    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  manager Manager? @relation(fields: [managerId], references: [id], onDelete: Cascade)
 
   @@index([familyId])
   @@index([userId])
   @@index([teamId])
+  @@index([managerId])
   @@map("refresh_tokens")
   @@schema("arena")
 }
@@ -140,14 +144,17 @@ model ActionToken {
   tokenHash String          @unique @map("token_hash") @db.Char(64)
   userId    String?         @map("user_id") @db.Char(36)
   teamId    String?         @map("team_id") @db.VarChar(40)
+  managerId String?         @map("manager_id") @db.Char(36)
   expiresAt DateTime        @map("expires_at") @db.Timestamptz(3)
   usedAt    DateTime?       @map("used_at") @db.Timestamptz(3)
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
-  team Team? @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team    Team?    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  manager Manager? @relation(fields: [managerId], references: [id], onDelete: Cascade)
 
   @@index([teamId])
+  @@index([managerId])
   @@map("action_tokens")
   @@schema("arena")
 }
@@ -246,6 +253,7 @@ model Tournament {
   game            Game             @relation(fields: [gameId], references: [id])
   scoringProfile  ScoringProfile?  @relation(fields: [scoringProfileId], references: [id])
   teams           Team[]
+  managers        Manager[]
   members         TeamMember[]
   wildcardInvites WildcardInvite[]
   stages          Stage[]
@@ -301,6 +309,8 @@ model Team {
   /// login_email while active, else NULL (one active team per captain email per tournament).
   activeLoginEmail String?    @map("active_login_email") @db.VarChar(191)
   passwordHash     String?    @map("password_hash") @db.VarChar(255)
+  /// The manager who registered the team (NULL when a captain did).
+  managerId        String?    @map("manager_id") @db.Char(36)
   /// The captain agreed to get match updates on WhatsApp (Meta templates).
   waOptIn          Boolean    @default(false) @map("wa_opt_in")
   /// The captain asked to hear about the next tournament (marketing, so it has its own tick).
@@ -312,6 +322,7 @@ model Team {
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tournament    Tournament          @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  manager       Manager?            @relation(fields: [managerId], references: [id], onDelete: SetNull)
   members       TeamMember[]
   refreshTokens RefreshToken[]
   actionTokens  ActionToken[]
@@ -329,7 +340,37 @@ model Team {
   @@unique([tournamentId, activeLoginEmail])
   @@index([loginEmail])
   @@index([tournamentId, status])
+  @@index([managerId])
   @@map("teams")
+  @@schema("arena")
+}
+
+/// A team manager: the contact of up to 5 teams, with their own login. Does not play.
+model Manager {
+  id           String    @id @default(uuid()) @db.Char(36)
+  tournamentId String    @map("tournament_id") @db.VarChar(40)
+  code         String    @db.VarChar(20) // MG-0001
+  name         String    @db.VarChar(40)
+  mobile       String    @db.VarChar(15)
+  gameUid      String    @map("game_uid") @db.VarChar(20)
+  email        String    @db.VarChar(191)
+  passwordHash String?   @map("password_hash") @db.VarChar(255)
+  failedLogins Int       @default(0) @map("failed_logins")
+  lockedUntil  DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tournament    Tournament     @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teams         Team[]
+  refreshTokens RefreshToken[]
+  actionTokens  ActionToken[]
+
+  @@unique([tournamentId, code])
+  @@unique([tournamentId, email])
+  @@unique([tournamentId, mobile])
+  @@unique([tournamentId, gameUid])
+  @@index([email])
+  @@map("managers")
   @@schema("arena")
 }
 

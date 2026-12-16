@@ -37,7 +37,7 @@ ${LOGO}
 <p style="font-size:12px;line-height:1.5;color:#8a93ad;margin-top:12px">${m.why} This is an automatic email.<br>Community Free Fire tournament. Not affiliated with Garena.</p></div></body></html>`
   );
 }
-const CAPTAIN = 'You received this email because this address is registered as a team captain on Justice Arena.';
+const CAPTAIN = 'You received this email because this address is registered as a team captain or manager on Justice Arena.';
 
 const DECISION: Record<string, (team: unknown) => string> = {
   APPROVED: (t) => `${t} is approved`,
@@ -55,19 +55,27 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
           'Your team is registered',
           p(`<b>${esc(d.teamName)}</b> is registered for <b>${esc(d.tournament)}</b>.`) +
             p(`Team ID: <b>${esc(d.code)}</b>${d.slotNo ? ` · Slot ${esc(d.slotNo)}` : ''} · Status: ${esc(String(d.status).toLowerCase())}`) +
-            p('Set your team password to log in on My Team (captain email or Team ID + password):') +
-            btn(d.link, 'Set team password') +
-            p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}.</span>`),
+            // A manager's next team: the login exists already. (A sent email has its link blanked, but it is never built again.)
+            (d.link
+              ? (d.managerCode
+                  ? p(`Your Manager ID: <b>${esc(d.managerCode)}</b>`) +
+                    p('You are the manager of this team. Set your manager password to log in on My Team (your email or Manager ID + password). One login shows all your teams.') +
+                    btn(d.link, 'Set manager password')
+                  : p('Set your team password to log in on My Team (registered email or Team ID + password):') + btn(d.link, 'Set team password')) +
+                p(`<span style="color:#8a93ad;font-size:13px">This link works once, until ${esc(ist(d.expiresAt))}.</span>`)
+              : p(`Log in on My Team with your Manager ID <b>${esc(d.managerCode)}</b> (or your email) and the password you already have. This team is now in your list.`)),
         ),
       };
     case 'reset-password':
       return {
-        subject: `Justice Arena: Reset your team password (${d.teamName})`,
+        subject: `Justice Arena: Reset your ${d.managerCode ? `manager password (${d.managerCode})` : `team password (${d.teamName})`}`,
         html: accountMail({
-          title: 'Reset your team password',
-          hello: 'Hello Captain,',
+          title: `Reset your ${d.managerCode ? 'manager' : 'team'} password`,
+          hello: 'Hello,',
           lines: [
-            `We received a request to reset the password for your team <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>).`,
+            d.managerCode
+              ? `We received a request to reset the password for your manager login (Manager ID <b>${esc(d.managerCode)}</b>).`
+              : `We received a request to reset the password for your team <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>).`,
             'Click the button below to choose a new password.',
           ],
           button: { link: d.link, text: 'Choose a new password', expiresAt: d.expiresAt },
@@ -88,6 +96,21 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
         }),
       };
     case 'set-password':
+      if (d.managerCode)
+        return {
+          subject: `Justice Arena: Set your manager password (Manager ID ${d.managerCode})`,
+          html: accountMail({
+            title: 'Set your manager password',
+            hello: 'Hello,',
+            lines: [
+              `You are registered as a team manager for <b>${esc(d.tournament)}</b>. Your Manager ID is <b>${esc(d.managerCode)}</b>.`,
+              'Click the button below to set your password. You can then log in on the My Team page with your email or Manager ID and see all your teams.',
+            ],
+            button: { link: d.link, text: 'Set manager password', expiresAt: d.expiresAt },
+            after: ['Please do not share this link with anyone.'],
+            why: CAPTAIN,
+          }),
+        };
       if (!d.teamName)
         return {
           subject: 'Justice Arena: Set your password',
@@ -97,10 +120,10 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
         subject: `Justice Arena: Set your team password (${d.teamName}, Team ID ${d.code})`,
         html: accountMail({
           title: 'Set your team password',
-          hello: 'Hello Captain,',
+          hello: 'Hello,',
           lines: [
             `Your team <b>${esc(d.teamName)}</b> (Team ID <b>${esc(d.code)}</b>) is registered for <b>${esc(d.tournament)}</b>.`,
-            'Click the button below to set your team password. You can then log in on the My Team page with your captain email or Team ID and this password.',
+            'Click the button below to set your team password. You can then log in on the My Team page with your registered email or Team ID and this password.',
           ],
           button: { link: d.link, text: 'Set team password', expiresAt: d.expiresAt },
           after: ['Please do not share this link with anyone.'],
@@ -149,12 +172,12 @@ export function renderEmail(template: string, d: Record<string, unknown>): { sub
     case 'password-changed':
     case 'login-changed':
       return {
-        subject: `Justice Arena: Your team ${d.what ?? 'password'} was changed (${d.team})`,
+        subject: d.managerCode ? `Justice Arena: Your manager password was changed (${d.managerCode})` : `Justice Arena: Your team ${d.what ?? 'password'} was changed (${d.team})`,
         html: accountMail({
-          title: `Your team ${esc(d.what ?? 'password')} was changed`,
-          hello: 'Hello Captain,',
+          title: d.managerCode ? 'Your manager password was changed' : `Your team ${esc(d.what ?? 'password')} was changed`,
+          hello: 'Hello,',
           lines: [
-            `The ${esc(d.what ?? 'password')} for your team <b>${esc(d.team)}</b> was changed on <b>${esc(ist(d.at))}</b>.`,
+            d.managerCode ? `The password for your manager login <b>${esc(d.managerCode)}</b> was changed on <b>${esc(ist(d.at))}</b>.` : `The ${esc(d.what ?? 'password')} for your team <b>${esc(d.team)}</b> was changed on <b>${esc(ist(d.at))}</b>.`,
             'If you made this change, you do not need to do anything.',
             'If you did not make this change, please contact the organisers immediately.',
           ],

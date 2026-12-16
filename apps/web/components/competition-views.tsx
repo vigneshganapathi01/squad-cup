@@ -192,11 +192,11 @@ export const fxClass = (name: string) => {
 };
 
 /** Team name with its emblem and a WC badge; `fx` adds the theme tag (leaderboards). */
-export function TeamName({ t, fx, size = 22 }: { t: Pick<TeamRef, 'name' | 'wildCard'>; fx?: boolean; size?: number }) {
+export function TeamName({ t, fx, size = 22 }: { t: Pick<TeamRef, 'name' | 'wildCard' | 'logoUrl'>; fx?: boolean; size?: number }) {
   const k = fx ? teamFx(t.name) : '';
   return (
     <span className="tn">
-      <Avatar name={t.name} size={size} />
+      <Avatar name={t.name} logoUrl={t.logoUrl} size={size} />
       <span>{t.name}</span>
       {t.wildCard ? (
         <>

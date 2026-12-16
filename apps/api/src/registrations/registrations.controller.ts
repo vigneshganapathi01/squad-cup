@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -6,6 +6,7 @@ import { ZodPipe } from '../common/zod.pipe';
 import { CurrentPrincipal, Public, RequirePermissions, TeamOnly } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
 import { registrationSchema, RegistrationInput } from './registration-rules';
+import { logoSchema, registrationWithLogoSchema, type RegistrationWithLogo } from './team-logo';
 import { RegistrationsService } from './registrations.service';
 import { TeamToolsService } from './team-tools.service';
 
@@ -48,7 +49,7 @@ export class RegistrationsController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60 * 60_000 } })
   @Post('tournaments/:slug/registrations')
-  register(@Param('slug') slug: string, @Body(new ZodPipe(registrationSchema)) body: RegistrationInput, @Req() req: Request) {
+  register(@Param('slug') slug: string, @Body(new ZodPipe(registrationWithLogoSchema)) body: RegistrationWithLogo, @Req() req: Request) {
     return this.regs.registerPublic(slug, body, req.ip);
   }
 
@@ -67,7 +68,7 @@ export class RegistrationsController {
   @TeamOnly()
   @Get('team/me')
   me(@CurrentPrincipal() p: Principal) {
-    return this.regs.myTeam(p.id);
+    return this.regs.myTeam(p.id, p.type === 'team' ? p.managerId : undefined);
   }
 
   // ───────────── Team tools ported from the demo site ─────────────
@@ -134,6 +135,13 @@ export class RegistrationsController {
   @Patch('team/me/squad')
   editSquad(@CurrentPrincipal() p: Principal, @Body(new ZodPipe(registrationSchema)) body: RegistrationInput) {
     return this.tools.teamEditSquad(p.id, body);
+  }
+
+  @TeamOnly()
+  @Throttle({ default: { limit: 10, ttl: 60 * 60_000 } })
+  @Put('team/me/logo')
+  setLogo(@CurrentPrincipal() p: Principal, @Body(new ZodPipe(z.object({ logo: logoSchema }))) b: { logo: Buffer }) {
+    return this.tools.teamSetLogo(p.id, b.logo);
   }
 
   @TeamOnly()

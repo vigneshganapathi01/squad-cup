@@ -29,6 +29,7 @@ export interface TournamentInfo {
 export interface PublicTeam {
   code: string;
   name: string;
+  logoUrl: string | null;
   slotNo: number | null;
   status: TeamStatus;
 }
@@ -43,15 +44,25 @@ export interface Member {
   email: string | null;
 }
 
+/** Set when a manager registered the team. The manager has their own login (Manager ID or email) and does not play. */
+export interface Manager {
+  name: string;
+  mobile: string;
+  uid: string;
+  email: string;
+}
+
 export interface AdminTeam {
   id: string;
   code: string;
   name: string;
+  logoUrl: string | null;
   entry: 'SLOT' | 'WILDCARD';
   status: TeamStatus;
   slotNo: number | null;
   source: string;
   loginEmail: string;
+  manager: (Manager & { id: string; code: string; hasPassword: boolean }) | null;
   waOptIn: boolean;
   hasPassword: boolean;
   createdAt: string;
@@ -62,10 +73,13 @@ export interface RegisterResult {
   id: string;
   code: string;
   name: string;
+  logoUrl: string | null;
   entry: 'SLOT' | 'WILDCARD';
   status: TeamStatus;
   slotNo: number | null;
   emailTo: string;
+  /** hasLogin: the manager already has a password, so no new link was emailed. */
+  manager?: { code: string; emailTo: string; hasLogin: boolean } | null;
 }
 
 export const STATUS_LABEL: Record<TeamStatus, string> = {

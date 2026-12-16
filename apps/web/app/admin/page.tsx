@@ -278,7 +278,7 @@ function Teams({ t }: { t: StaffTournament }) {
               className="btn ghost small"
               onClick={() =>
                 downloadCsv(`teams-${t.slug}.csv`, [
-                  ['Team ID', 'Team', 'Entry', 'Status', 'Slot', 'Captain email', 'Player', 'In Game Name', 'UID', 'Mobile', 'Player email'],
+                  ['Team ID', 'Team', 'Entry', 'Status', 'Slot', 'Captain email', 'Manager ID', 'Manager', 'Manager mobile', 'Manager UID', 'Manager email', 'Player', 'In Game Name', 'UID', 'Mobile', 'Player email'],
                   ...teams.flatMap((x) =>
                     x.members.map((m) => [
                       x.code,
@@ -287,6 +287,11 @@ function Teams({ t }: { t: StaffTournament }) {
                       x.status,
                       x.slotNo,
                       x.loginEmail,
+                      x.manager?.code ?? '',
+                      x.manager?.name ?? '',
+                      x.manager?.mobile ?? '',
+                      x.manager?.uid ?? '',
+                      x.manager?.email ?? '',
                       m.isSub ? 'Sub' : m.slot,
                       m.ign,
                       m.gameUid,
@@ -345,7 +350,7 @@ function Teams({ t }: { t: StaffTournament }) {
                 <th>Slot</th>
                 <th>Team ID</th>
                 <th>Team</th>
-                <th>Captain</th>
+                <th>Contact</th>
                 <th>Players (UID)</th>
                 <th>Status</th>
                 <th />
@@ -360,12 +365,21 @@ function Teams({ t }: { t: StaffTournament }) {
                     <td>{x.code}</td>
                     <td>
                       <span className="tn">
-                        <Avatar name={x.name} />
+                        <Avatar name={x.name} logoUrl={x.logoUrl} size={x.logoUrl ? 44 : 22} />
                         <span>{x.name}</span>
                         {x.entry === 'WILDCARD' ? <span className="badge b-wc">WC</span> : null}
                       </span>
                     </td>
                     <td>
+                      {x.manager ? (
+                        <div style={{ marginBottom: 6 }}>
+                          {x.manager.name} <span className="badge">Manager</span>
+                          <br />
+                          <span className="small muted">
+                            {x.manager.mobile} · {x.manager.code}
+                          </span>
+                        </div>
+                      ) : null}
                       {cap?.ign}
                       <br />
                       <span className="small muted">
@@ -416,9 +430,9 @@ function Teams({ t }: { t: StaffTournament }) {
         <Ask msg={`${ACTION_LABEL[ask.action]} ${ask.team.name} (${ask.team.code})?`} onYes={() => run(ask.team, ask.action, ask.action === 'REJECT' ? note : undefined)} onNo={() => setAsk(null)}>
           {ask.action === 'REJECT' ? (
             <label className="small" style={{ display: 'block', marginBottom: 12 }}>
-              Reason for the captain (optional)
+              Reason for the team (optional)
               <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a player UID is not correct" />
-              <span className="muted">Sent to the captain by email.</span>
+              <span className="muted">Sent to the team by email.</span>
             </label>
           ) : null}
         </Ask>

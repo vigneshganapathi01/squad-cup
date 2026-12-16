@@ -38,27 +38,61 @@ export class AuthService {
     return { access: this.tokens.signAccess(subject), refresh, who: { type: 'staff', name: user.name, email: user.email } };
   }
 
-  /** Captain login with the captain email or the Team ID (e.g. FF-0001), plus the team password. */
-  async teamLogin(login: string, password: string, ip?: string, ua?: string) {
+  /** Finds the login by email, Team ID (FF-0001) or Manager ID (MG-0001). An email in two tournaments means the newest. */
+  private async findLogin(login: string) {
     const id = login.trim();
     const byCode = /^[A-Za-z]{1,8}-\d{1,6}$/.test(id);
-    const team = await this.prisma.team.findFirst({
-      where: { status: ACTIVE, ...(byCode ? { code: id.toUpperCase() } : { loginEmail: id.toLowerCase() }) },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (team && isLocked(team.lockedUntil)) throw new UnauthorizedException(LOCKED);
-    // A team whose password is not set yet gets the same answer as a wrong password (no account probing);
+    const [team, manager] = await Promise.all([
+      this.prisma.team.findFirst({
+        where: { status: ACTIVE, ...(byCode ? { code: id.toUpperCase() } : { loginEmail: id.toLowerCase() }) },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.manager.findFirst({
+        where: { teams: { some: { status: ACTIVE } }, ...(byCode ? { code: id.toUpperCase() } : { email: id.toLowerCase() }) },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    return manager && (!team || manager.createdAt > team.createdAt) ? { manager, team: null } : { manager: null, team };
+  }
+
+  /**
+   * My Team login. A captain uses the captain's email or Team ID with the team password; a manager uses their own email
+   * or Manager ID with their own password and can open all their teams.
+   */
+  async teamLogin(login: string, password: string, ip?: string, ua?: string) {
+    const { manager, team: own } = await this.findLogin(login);
+    const account = manager ?? own;
+    if (account && isLocked(account.lockedUntil)) throw new UnauthorizedException(LOCKED);
+    // A login whose password is not set yet gets the same answer as a wrong password (no account probing);
     // the login page tells first-time captains to use the emailed link or "Forgot password".
-    const ok = await verifyPassword(team?.passwordHash, password);
-    if (!team || !ok) {
-      if (team) await this.prisma.team.update({ where: { id: team.id }, data: afterFailedLogin(team.failedLogins) });
+    const ok = await verifyPassword(account?.passwordHash, password);
+    const save = (data: { failedLogins: number; lockedUntil: Date | null }) =>
+      manager ? this.prisma.manager.update({ where: { id: manager.id }, data }) : this.prisma.team.update({ where: { id: own!.id }, data });
+    if (!account || !ok) {
+      if (account) await save(afterFailedLogin(account.failedLogins));
       throw new UnauthorizedException(WRONG);
     }
-    await this.prisma.team.update({ where: { id: team.id }, data: { failedLogins: 0, lockedUntil: null } });
-    await this.audit.log({ type: 'team', id: team.id, tournamentId: team.tournamentId }, { action: 'auth.team_login', entity: 'team', entityId: team.id, ip });
-    const subject = { type: 'team' as const, teamId: team.id, tournamentId: team.tournamentId };
+    await save({ failedLogins: 0, lockedUntil: null });
+    const team = own ?? (await this.prisma.team.findFirstOrThrow({ where: { managerId: manager!.id, status: ACTIVE }, orderBy: { createdAt: 'asc' } }));
+    const who = { type: 'team' as const, id: team.id, tournamentId: team.tournamentId, managerId: manager?.id };
+    await this.audit.log(who, { action: 'auth.team_login', entity: 'team', entityId: team.id, summary: manager ? `Manager ${manager.code} ${manager.name}` : undefined, ip });
+    return this.openTeam(team, manager?.id, ua);
+  }
+
+  private async openTeam(team: { id: string; tournamentId: string; code: string; name: string }, managerId?: string, ua?: string) {
+    const subject = { type: 'team' as const, teamId: team.id, tournamentId: team.tournamentId, managerId };
     const refresh = await this.tokens.issueRefresh(subject, ua);
     return { access: this.tokens.signAccess(subject), refresh, who: { type: 'team', code: team.code, name: team.name } };
+  }
+
+  /** A logged-in manager opens another of their own teams. The old session ends and a new one starts for that team. */
+  async switchTeam(p: Principal, teamId: string, oldRefresh?: string, ua?: string) {
+    const managerId = p.type === 'team' ? p.managerId : undefined;
+    const next = managerId ? await this.prisma.team.findFirst({ where: { id: teamId, managerId, status: ACTIVE } }) : null;
+    if (!next) throw new BadRequestException('This is not one of your teams');
+    const r = await this.openTeam(next, managerId, ua);
+    if (oldRefresh) await this.tokens.revoke(oldRefresh);
+    return r;
   }
 
   /** Sets a password from a one-time emailed link (first time or reset). Logs out every other session. */
@@ -82,8 +116,17 @@ export class AuthService {
             teamId: t.teamId,
             payload: { tournament: team.tournament.name, team: team.name, at: now.toISOString() },
           });
-        await tx.refreshToken.updateMany({ where: { teamId: t.teamId, revokedAt: null }, data: { revokedAt: now } });
+        await tx.refreshToken.updateMany({ where: { teamId: t.teamId, managerId: null, revokedAt: null }, data: { revokedAt: now } });
         await this.audit.log(null, { action: 'auth.team_password_set', entity: 'team', entityId: t.teamId }, tx);
+        return { kind: 'team' as const };
+      }
+      if (t.managerId) {
+        const m = await tx.manager.findUniqueOrThrow({ where: { id: t.managerId } });
+        await tx.manager.update({ where: { id: m.id }, data: { passwordHash: hash, failedLogins: 0, lockedUntil: null } });
+        if (m.passwordHash)
+          await this.outbox.queueEmail(tx, { key: `password-changed:${t.id}`, to: m.email, template: 'password-changed', payload: { managerCode: m.code, at: now.toISOString() } });
+        await tx.refreshToken.updateMany({ where: { managerId: m.id, revokedAt: null }, data: { revokedAt: now } });
+        await this.audit.log(null, { action: 'auth.manager_password_set', entity: 'manager', entityId: m.id, summary: m.code }, tx);
         return { kind: 'team' as const };
       }
       if (t.userId) {
@@ -97,26 +140,25 @@ export class AuthService {
   }
 
   /**
-   * Tells the visitor if the email is a captain's (owner's decision, 16 Dec 2026), so a typo is noticed at once.
+   * Tells the visitor if the email is a captain's or manager's (owner's decision, 16 Dec 2026), so a typo is noticed at once.
    * The limit of 5 tries a minute per visitor (auth.controller) slows down guessing. At most one email per 10 minutes.
    */
   async teamForgotPassword(email: string) {
-    const team = await this.prisma.team.findFirst({
-      where: { status: ACTIVE, loginEmail: email.trim().toLowerCase() },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!team) return { ok: false, message: 'Sorry, this email is not registered as a captain. Use the captain email from your registration.' };
+    const { manager, team } = await this.findLogin(email);
+    const account = manager ?? team;
+    if (!account) return { ok: false, message: 'Sorry, this email is not registered as a captain or manager. Use the email from your registration.' };
+    const owner = manager ? { managerId: manager.id } : { teamId: account.id };
     const recent = await this.prisma.actionToken.findFirst({
-      where: { teamId: team.id, kind: 'RESET_PASSWORD', createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
+      where: { ...owner, kind: 'RESET_PASSWORD', createdAt: { gt: new Date(Date.now() - 10 * 60_000) } },
     });
     if (recent) return { ok: true, message: 'A reset link was already sent to your registered email. Check your inbox and spam. You can ask for a new one after 10 minutes.' };
     await this.prisma.$transaction(async (tx) => {
-      const link = await createPasswordLink(tx, 'RESET_PASSWORD', { teamId: team.id });
+      const link = await createPasswordLink(tx, 'RESET_PASSWORD', owner);
       await this.outbox.queueEmail(tx, {
         key: `reset:${link.id}`,
-        to: team.loginEmail,
+        to: manager ? manager.email : team!.loginEmail,
         template: 'reset-password',
-        payload: { teamName: team.name, code: team.code, link: link.url, expiresAt: link.expiresAt.toISOString() },
+        payload: { ...(manager ? { managerCode: manager.code } : { teamName: team!.name, code: team!.code }), link: link.url, expiresAt: link.expiresAt.toISOString() },
       });
     });
     return { ok: true, message: 'The reset link will be sent to your registered email. It works for 2 hours. Check spam too.' };

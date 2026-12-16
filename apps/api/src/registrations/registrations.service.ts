@@ -2,11 +2,14 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { PrismaService, Tx } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { OutboxService } from '../notifications/outbox.service';
+import { MANAGER_SELECT, managerOf } from '../common/manager';
+import { mediaPath } from '../common/media-path';
 import { createPasswordLink } from '../auth/action-links';
 import { can, Principal } from '../auth/principal';
 import { newTeamId } from '../common/crypto';
 import type { Tournament } from '../generated/prisma/client';
-import { Action, buildRoster, decide, Entry, firstFreeSlot, holdsSlot, isActive, RegistrationInput, Status, teamCode } from './registration-rules';
+import { Action, buildRoster, contactErrors, decide, Entry, firstFreeSlot, holdsSlot, isActive, managerCode, MAX_MANAGER_TEAMS, RegistrationInput, Status, teamCode } from './registration-rules';
+import { type RegistrationWithLogo, saveTeamLogo } from './team-logo';
 
 const ACTIVE = { notIn: ['REJECTED', 'WITHDRAWN'] as Status[] };
 
@@ -30,7 +33,7 @@ export class RegistrationsService {
   ) {}
 
   /** Public registration through the open form (normal slot, or waitlist when full). */
-  async registerPublic(slug: string, input: RegistrationInput, ip?: string) {
+  async registerPublic(slug: string, input: RegistrationWithLogo, ip?: string) {
     const t = await this.prisma.tournament.findUnique({ where: { slug } });
     if (!t) throw new NotFoundException('Tournament not found');
     return this.prisma.$transaction((tx) => this.createTeam(tx, t.id, input, { entry: 'SLOT', source: 'form', ip }), { isolationLevel: 'ReadCommitted' });
@@ -41,7 +44,7 @@ export class RegistrationsService {
    * registrations for the same tournament run one after the other (no double-booked slots).
    * The unique indexes on active UID / mobile / IGN / name / email are the final safety net.
    */
-  async createTeam(tx: Tx, tournamentId: string, input: RegistrationInput, o: CreateOptions) {
+  async createTeam(tx: Tx, tournamentId: string, input: RegistrationInput & { logo?: Buffer }, o: CreateOptions) {
     await tx.$queryRaw`SELECT id FROM arena.tournaments WHERE id = ${tournamentId} FOR UPDATE`;
     const t = await tx.tournament.findUniqueOrThrow({ where: { id: tournamentId }, include: { game: true } });
     if (!o.skipOpenCheck) this.assertOpen(t, o.entry);
@@ -49,9 +52,10 @@ export class RegistrationsService {
       throw new BadRequestException(o.entry === 'WILDCARD' ? 'Wild Card entries are closed' : 'Registration is closed');
     }
 
-    const [members, teams] = await Promise.all([
+    const [members, teams, managers] = await Promise.all([
       tx.teamMember.findMany({ where: { activeTournamentId: tournamentId }, select: { ign: true, gameUid: true, mobile: true } }),
       tx.team.findMany({ where: { tournamentId, status: ACTIVE }, select: { name: true, loginEmail: true, entry: true, activeSlotNo: true } }),
+      this.managers(tx, tournamentId),
     ]);
     const check = buildRoster(
       input,
@@ -61,9 +65,13 @@ export class RegistrationsService {
     if (!check.ok) throw new BadRequestException({ message: 'Please fix these problems', errors: check.errors });
     const roster = check.roster;
     const loginEmail = roster[0].email!.toLowerCase();
-    if (teams.some((x) => x.loginEmail === loginEmail)) {
-      throw new ConflictException(`The captain email ${loginEmail} is already used by another team`);
-    }
+    const clash = contactErrors(
+      { email: loginEmail, manager: input.manager, players: roster },
+      teams.map((x) => x.loginEmail),
+      managers,
+      members.map((m) => ({ uid: m.gameUid, mobile: m.mobile })),
+    );
+    if (clash.length) throw new ConflictException({ message: 'Please fix these problems', errors: clash });
 
     let status: Status = 'PENDING';
     let slotNo: number | null = null;
@@ -79,6 +87,16 @@ export class RegistrationsService {
 
     await tx.tournament.update({ where: { id: t.id }, data: { nextTeamNo: { increment: 1 } } });
     const code = teamCode(t.codePrefix, t.nextTeamNo);
+    const logoKey = input.logo ? await saveTeamLogo(tx, t.id, input.logo) : null;
+    // The manager's first team makes their account; the next ones join it.
+    const mi = input.manager;
+    const manager = mi
+      ? await tx.manager.upsert({
+          where: { tournamentId_email: { tournamentId: t.id, email: mi.email } },
+          update: {},
+          create: { tournamentId: t.id, code: managerCode(managers.map((x) => x.code)), name: mi.name, mobile: mi.mobile, gameUid: mi.uid, email: mi.email },
+        })
+      : null;
     const team = await tx.team.create({
       data: {
         id: newTeamId(),
@@ -86,6 +104,7 @@ export class RegistrationsService {
         code,
         name: input.name,
         activeName: input.name.toLowerCase(),
+        logoKey,
         entry: o.entry,
         status,
         slotNo,
@@ -93,6 +112,7 @@ export class RegistrationsService {
         source: o.source,
         loginEmail,
         activeLoginEmail: loginEmail,
+        managerId: manager?.id ?? null,
         waOptIn: input.waOptIn === true,
         newsOptIn: input.newsOptIn === true,
         members: {
@@ -113,6 +133,8 @@ export class RegistrationsService {
     });
 
     const link = o.quiet ? null : await createPasswordLink(tx, 'SET_PASSWORD', { teamId: team.id });
+    // A manager who has a password already just logs in; the new team is in their list.
+    const mLink = manager && !manager.passwordHash && !o.quiet ? await createPasswordLink(tx, 'SET_PASSWORD', { managerId: manager.id }) : null;
     if (link)
       await this.outbox.queueEmail(tx, {
         key: `registered:${team.id}`,
@@ -120,13 +142,32 @@ export class RegistrationsService {
         template: 'team-registered',
         teamId: team.id,
         payload: { tournament: t.name, teamName: team.name, code, status, slotNo, link: link.url, expiresAt: link.expiresAt.toISOString() },
+        managerPayload: manager ? { managerCode: manager.code, link: mLink?.url ?? null, expiresAt: mLink?.expiresAt.toISOString() ?? null } : undefined,
       });
     await this.audit.log(
       null,
       { action: 'team.registered', entity: 'team', entityId: team.id, summary: `${code} ${team.name} (${o.entry}, ${status})`, ip: o.ip },
       tx,
     );
-    return { id: team.id, code, name: team.name, entry: team.entry, status, slotNo, emailTo: loginEmail.replace(/^(.{2}).*(@.*)$/, '$1•••$2') };
+    const mask = (email: string) => email.replace(/^(.{2}).*(@.*)$/, '$1•••$2');
+    return {
+      id: team.id,
+      code,
+      name: team.name,
+      logoUrl: mediaPath(logoKey),
+      entry: team.entry,
+      status,
+      slotNo,
+      emailTo: mask(loginEmail),
+      manager: manager ? { code: manager.code, emailTo: mask(manager.email), hasLogin: !!manager.passwordHash } : null,
+    };
+  }
+
+  /** Every manager of the tournament, with how many active teams they have. */
+  managers(tx: Tx, tournamentId: string) {
+    return tx.manager
+      .findMany({ where: { tournamentId }, select: { id: true, code: true, email: true, mobile: true, gameUid: true, _count: { select: { teams: { where: { status: ACTIVE } } } } } })
+      .then((ms) => ms.map((m) => ({ id: m.id, code: m.code, email: m.email, mobile: m.mobile, uid: m.gameUid, teams: m._count.teams })));
   }
 
   private assertOpen(t: Tournament, entry: Entry) {
@@ -158,13 +199,20 @@ export class RegistrationsService {
         loginEmail: true,
         waOptIn: true,
         passwordHash: true,
+        manager: { select: MANAGER_SELECT },
+        logoKey: true,
         createdAt: true,
         decidedAt: true,
         members: { orderBy: { slot: 'asc' }, select: { slot: true, isCaptain: true, isSub: true, ign: true, gameUid: true, mobile: true, email: true } },
       },
     });
     // Never send the hash: only whether the team has set its own password.
-    return rows.map(({ passwordHash, ...x }) => ({ ...x, hasPassword: !!passwordHash }));
+    return rows.map(({ passwordHash, logoKey, manager, ...x }) => ({
+      ...x,
+      manager: managerOf(manager),
+      logoUrl: mediaPath(logoKey),
+      hasPassword: !!passwordHash,
+    }));
   }
 
   /** Approve / reject / withdraw / promote / restore. Every change is audited with before and after. */
@@ -203,6 +251,7 @@ export class RegistrationsService {
         }
 
         const active = isActive(next);
+        if (active && !isActive(team.status)) await this.checkRestore(tx, team);
         const keepSlot = holdsSlot(next, team.entry);
         const updated = await tx.team.update({
           where: { id: team.id },
@@ -223,7 +272,7 @@ export class RegistrationsService {
               data: { activeTournamentId: active ? team.tournamentId : null, activeIgn: active ? m.ign.toLowerCase() : null },
             });
           }
-          if (!active) await tx.refreshToken.updateMany({ where: { teamId: team.id, revokedAt: null }, data: { revokedAt: new Date() } });
+          if (!active) await tx.refreshToken.updateMany({ where: { teamId: team.id, managerId: null, revokedAt: null }, data: { revokedAt: new Date() } }); // a manager stays logged in for their other teams
         }
 
         await this.outbox.queueEmail(tx, {
@@ -252,13 +301,31 @@ export class RegistrationsService {
     );
   }
 
-  /** The logged-in team's own details (captain view). */
-  myTeam(teamId: string) {
-    return this.prisma.team.findUniqueOrThrow({
+  /** A team that comes back must still fit the contact rules: its email may be a manager's by now, or the manager has 5 teams. */
+  private async checkRestore(tx: Tx, team: { id: string; tournamentId: string; loginEmail: string; managerId: string | null }) {
+    const [own, players, teams, managers] = await Promise.all([
+      tx.teamMember.findMany({ where: { teamId: team.id }, orderBy: { slot: 'asc' }, select: { gameUid: true, mobile: true } }),
+      tx.teamMember.findMany({ where: { activeTournamentId: team.tournamentId, teamId: { not: team.id } }, select: { gameUid: true, mobile: true } }),
+      tx.team.findMany({ where: { tournamentId: team.tournamentId, status: ACTIVE, id: { not: team.id } }, select: { loginEmail: true } }),
+      this.managers(tx, team.tournamentId),
+    ]);
+    const row = (m: { gameUid: string; mobile: string }) => ({ uid: m.gameUid, mobile: m.mobile });
+    const manager = managers.find((m) => m.id === team.managerId);
+    const errors = contactErrors({ email: team.loginEmail, manager, players: own.map(row) }, teams.map((x) => x.loginEmail), managers, players.map(row));
+    if (manager && manager.teams >= MAX_MANAGER_TEAMS) errors.push(`One manager can have up to ${MAX_MANAGER_TEAMS} teams`);
+    if (errors.length) throw new ConflictException(errors.join(' · '));
+  }
+
+  /** The logged-in team's own details. A manager also gets the list of all their teams, to switch between them. */
+  async myTeam(teamId: string, managerId?: string) {
+    const { manager, logoKey, ...t } = await this.prisma.team.findUniqueOrThrow({
       where: { id: teamId },
       select: {
+        id: true,
+        manager: { select: { name: true, code: true } },
         code: true,
         name: true,
+        logoKey: true,
         entry: true,
         status: true,
         slotNo: true,
@@ -267,5 +334,13 @@ export class RegistrationsService {
         members: { orderBy: { slot: 'asc' }, select: { slot: true, isCaptain: true, isSub: true, ign: true, gameUid: true, mobile: true, email: true } },
       },
     });
+    const teams = managerId
+      ? await this.prisma.team.findMany({
+          where: { managerId, status: ACTIVE },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, code: true, name: true, status: true },
+        })
+      : [];
+    return { ...t, logoUrl: mediaPath(logoKey), manager, asManager: !!managerId, teams };
   }
 }

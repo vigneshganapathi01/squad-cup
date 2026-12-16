@@ -127,6 +127,7 @@ export class DemoToolsService {
     await this.prisma.$transaction(async (tx) => {
       await tx.stage.deleteMany({ where: { tournamentId } });
       await tx.team.deleteMany({ where: { tournamentId } });
+      await tx.manager.deleteMany({ where: { tournamentId } });
       await tx.wildcardInvite.deleteMany({ where: { tournamentId } });
       // Queued messages of the deleted teams (demo data only), so the WhatsApp page starts empty too.
       await tx.messageOutbox.deleteMany({ where: { channel: 'WHATSAPP', payload: { path: ['tournamentId'], equals: tournamentId } } });

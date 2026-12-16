@@ -122,15 +122,16 @@ export class TournamentsService {
     };
   }
 
-  /** Public team list: slot teams only (Wild Card teams stay hidden until the admin publishes them – later phase). */
+  /** A logo is public only once the admin has approved the team. Public team list: slot teams only (Wild Card teams stay hidden until the admin publishes them – later phase). */
   async publicTeams(slug: string) {
     const t = await this.prisma.tournament.findUnique({ where: { slug }, select: { id: true, status: true } });
     if (!t || t.status === 'DRAFT') throw new NotFoundException('Tournament not found');
-    return this.prisma.team.findMany({
+    const rows = await this.prisma.team.findMany({
       where: { tournamentId: t.id, entry: 'SLOT', status: { in: ['PENDING', 'APPROVED'] } },
       orderBy: { slotNo: 'asc' },
-      select: { code: true, name: true, slotNo: true, status: true },
+      select: { code: true, name: true, slotNo: true, status: true, logoKey: true },
     });
+    return rows.map(({ logoKey, ...x }) => ({ ...x, logoUrl: x.status === 'APPROVED' ? mediaPath(logoKey) : null }));
   }
 
   async listForStaff(p: Principal) {

@@ -24,7 +24,7 @@ export function SquadCard({ name, status, members, onSaved }: { name: string; st
             Cancel
           </button>
         </div>
-        <p className="small muted">Player 1 is the captain: their email is your login. Only the organiser can change the team name.</p>
+        <p className="small muted">Player 1 is the captain: their email is the team login. Only the organiser can change the team name.</p>
         <TeamForm
           edit
           nameLocked
@@ -156,7 +156,7 @@ export function SubRequestCard({ members, onDecided }: { members: Member[]; onDe
           note={
             sub
               ? 'Filled with your registered substitute. Change it for someone else.'
-              : 'If the captain leaves, the new player needs an email: it becomes your login.'
+              : 'If the captain leaves, the new player needs an email: it becomes the team login.'
           }
           row={row}
           uidLabel="Free Fire UID"

@@ -3,17 +3,17 @@ import * as E from '@justice/engine';
 import { useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { StatusBadge } from '@/lib/look';
-import type { AdminTeam, Member } from '@/lib/types';
+import type { AdminTeam, Manager, Member } from '@/lib/types';
 import { useAuthed } from '@/lib/use-session';
 import { Ask } from './ask';
 import { blank, TeamForm, TeamPayload } from './team-form';
 
 /** A team's members as the squad form's starting values. */
-export function toPayload(name: string, members: Member[]): TeamPayload {
+export function toPayload(name: string, members: Member[], manager?: Manager | null): TeamPayload {
   const row = (m?: Member) => (m ? { ign: m.ign, uid: m.gameUid, mobile: m.mobile, email: m.email ?? '' } : blank());
   const main = members.filter((m) => !m.isSub).sort((a, b) => a.slot - b.slot);
   const sub = members.find((m) => m.isSub);
-  return { name, players: [0, 1, 2, 3].map((i) => row(main[i])), ...(sub ? { sub: row(sub) } : {}) };
+  return { name, players: [0, 1, 2, 3].map((i) => row(main[i])), ...(manager ? { manager } : {}), ...(sub ? { sub: row(sub) } : {}) };
 }
 
 type SameRow = { teamId: string; teamName: string; uid: string; name: string };
@@ -273,14 +273,14 @@ export function TeamEditor({ team, onClose, onChanged }: { team: AdminTeam; onCl
       </div>
       <p className="small muted">
         {team.hasPassword ? 'The team has set its own password.' : 'The team has not set its password yet.'}{' '}
-        {team.waOptIn ? 'The captain gets WhatsApp updates.' : 'The captain did not ask for WhatsApp updates.'}
+        {`The ${team.manager ? 'manager and the captain' : 'captain'} ${team.waOptIn ? (team.manager ? 'get' : 'gets') + ' WhatsApp updates.' : 'did not ask for WhatsApp updates.'}`}
       </p>
       {err ? <div className="errors">{err}</div> : null}
       <TeamForm
         key={team.id}
         edit
         loginLink={false}
-        initial={toPayload(team.name, team.members)}
+        initial={toPayload(team.name, team.members, team.manager)}
         submitLabel="Save team"
         onSubmit={async (payload) => {
           await api(`/admin/teams/${team.id}`, { method: 'PATCH', json: payload });
@@ -295,7 +295,7 @@ export function TeamEditor({ team, onClose, onChanged }: { team: AdminTeam; onCl
           onNo={() => setAsk(null)}
         />
       ) : ask === 'login' ? (
-        <Ask msg={`Email a new login link to ${team.loginEmail}?`} onYes={() => act('login')} onNo={() => setAsk(null)} />
+        <Ask msg={team.manager ? `Email new login links to the manager (${team.manager.email}) and the captain (${team.loginEmail})?` : `Email a new login link to ${team.loginEmail}?`} onYes={() => act('login')} onNo={() => setAsk(null)} />
       ) : null}
     </div>
   );

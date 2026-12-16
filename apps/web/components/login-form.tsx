@@ -87,11 +87,11 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
   return (
     <div className="card glass" style={{ maxWidth: 420, margin: 'auto' }}>
       <h1>My Team</h1>
-      <p className="sub">Log in with the captain&apos;s email or your Team ID, and your password.</p>
+      <p className="sub">Captains: use your email or Team ID. Managers: use your email or Manager ID, and see all your teams.</p>
       {error ? <div className="errors">{error}</div> : null}
       <form onSubmit={submit}>
-        <label>Captain email or Team ID</label>
-        <input name="email" type="text" required autoComplete="username" placeholder="captain@email.com or FF-0001" />
+        <label>Email, Team ID or Manager ID</label>
+        <input name="email" type="text" required autoComplete="username" placeholder="name@email.com, FF-0001 or MG-0001" />
         <label>Password</label>
         <input name="password" type="password" required autoComplete="current-password" />
         <div className="row" style={{ marginTop: 14 }}>
@@ -103,7 +103,7 @@ export function LoginForm({ kind }: { kind: 'team' | 'staff' }) {
       <details style={{ marginTop: 16 }} open={!!resetMsg || sending || undefined}>
         <summary className="small">Forgot or didn&apos;t get the password?</summary>
         <form onSubmit={forgot} style={{ marginTop: 8 }}>
-          <label>Captain email</label>
+          <label>Captain or manager email</label>
           <input name="email" type="email" required />
           <div className="row" style={{ marginTop: 10 }}>
             <button className="btn ghost small" disabled={sending}>

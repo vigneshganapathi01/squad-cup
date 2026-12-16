@@ -4,6 +4,7 @@ import { Prisma } from '../generated/prisma/client';
 
 /** Friendly messages for database rule violations that slip past the service checks (e.g. a race). */
 const UNIQUE_MESSAGES: Array<[RegExp, string]> = [
+  [/managers|"Manager"/, 'This manager is already registered. Join using only the same mobile number, UID and email.'],
   [/game_uid/, 'A player UID is already in another team'],
   [/mobile/, 'A player mobile number is already in another team'],
   [/active_ign/, 'An In Game Name is already in another team'],

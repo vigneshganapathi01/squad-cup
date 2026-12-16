@@ -3,6 +3,9 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api';
 import { Errors } from '@/lib/look';
+import type { Manager } from '@/lib/types';
+import { logoData } from '@/lib/upload';
+import { LogoField } from './logo-field';
 
 export interface PlayerRow {
   ign: string;
@@ -15,9 +18,13 @@ export const blank = (): PlayerRow => ({ ign: '', uid: '', mobile: '', email: ''
 export interface TeamPayload {
   name: string;
   players: PlayerRow[];
+  /** Only when a manager registers the team. */
+  manager?: Manager;
   sub?: PlayerRow;
   waOptIn?: boolean;
   newsOptIn?: boolean;
+  /** Team logo as base64; always sent by the registration forms. */
+  logo?: string;
 }
 
 /**
@@ -45,7 +52,11 @@ export function TeamForm({
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [players, setPlayers] = useState<PlayerRow[]>(() => initial?.players.map((p) => ({ ...p })) ?? Array.from({ length: teamSize }, blank));
+  const [role, setRole] = useState<'captain' | 'manager'>(initial?.manager ? 'manager' : 'captain');
+  const [mgr, setMgr] = useState<PlayerRow>(() => (initial?.manager ? { ign: initial.manager.name, uid: initial.manager.uid, mobile: initial.manager.mobile, email: initial.manager.email } : blank()));
+  const manages = role === 'manager';
   const [sub, setSub] = useState<PlayerRow>(initial?.sub ? { ...initial.sub } : blank());
+  const [logo, setLogo] = useState<string | null>(null);
   const [agree, setAgree] = useState(edit);
   const [waOptIn, setWaOptIn] = useState(true);
   const [news, setNews] = useState(false);
@@ -62,12 +73,13 @@ export function TeamForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!agree) return setError(new ApiError('Please fix:', 400, ['Please accept the rules']));
+    const missing = [...(edit || logo ? [] : ['Add your team logo']), ...(agree ? [] : ['Please accept the rules'])];
+    if (missing.length) return setError(new ApiError('Please fix:', 400, missing));
     setBusy(true);
     setError(null);
     try {
       const hasSub = Object.values(sub).some((v) => v.trim());
-      await onSubmit({ name: name.trim(), players, ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn, newsOptIn: news }) });
+      await onSubmit({ name: name.trim(), players, ...(manages ? { manager: { name: mgr.ign, uid: mgr.uid, mobile: mgr.mobile, email: mgr.email } } : {}), ...(hasSub ? { sub } : {}), ...(edit ? {} : { waOptIn, newsOptIn: news, logo: logoData(logo!) }) });
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError('Something went wrong. Please try again.', 0));
     } finally {
@@ -96,10 +108,50 @@ export function TeamForm({
           readOnly={nameLocked}
           title={nameLocked ? 'Only the organiser can change the team name' : undefined}
         />
+        {edit ? null : (
+          <>
+            <label htmlFor="teamLogo">Team logo *</label>
+            <LogoField value={logo} onPick={setLogo} disabled={busy} />
+          </>
+        )}
+        {edit ? null : (
+          <fieldset className="role-pick">
+            <legend>Join as *</legend>
+            <label className={manages ? '' : 'on'}>
+              <input type="radio" name="role" value="captain" checked={!manages} onChange={() => setRole('captain')} />
+              <span>
+                <b>Captain</b>
+                <small>You play in this team</small>
+              </span>
+            </label>
+            <label className={manages ? 'on' : ''}>
+              <input type="radio" name="role" value="manager" checked={manages} onChange={() => setRole('manager')} />
+              <span>
+                <b>Manager</b>
+                <small>You manage one or more teams and don&apos;t play</small>
+              </span>
+            </label>
+          </fieldset>
+        )}
+        {manages ? (
+          <PlayerFields
+            title="Manager (contact)"
+            note={
+              edit
+                ? 'A change here is saved on all teams of this manager.'
+                : 'Join using only the same mobile number, UID and email for all your teams (up to 5). You get your own Manager ID and password to see and switch between them. The captain gets a separate team login, so use a different email there.'
+            }
+            row={mgr}
+            uidLabel={uidLabel}
+            nameLabel="Manager name"
+            emailRequired
+            onChange={(k, v) => setMgr((m) => ({ ...m, [k]: v }))}
+          />
+        ) : null}
         {players.map((p, i) => (
           <PlayerFields
             key={i}
-            title={`Player ${i + 1}${i === 0 ? ' · Captain (contact)' : ''}`}
+            title={`Player ${i + 1}${i === 0 ? (manages ? ' · Captain' : ' · Captain (contact)') : ''}`}
             row={p}
             uidLabel={uidLabel}
             emailRequired={i === 0}
@@ -122,10 +174,10 @@ export function TeamForm({
           <>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
               <input type="checkbox" name="waOptIn" checked={waOptIn} onChange={(e) => setWaOptIn(e.target.checked)} /> Send our Team ID and match updates to
-              the captain&apos;s WhatsApp.
+              {manages ? <>the manager&apos;s and the captain&apos;s</> : <>the captain&apos;s</>} WhatsApp.
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
-              <input type="checkbox" name="newsOptIn" checked={news} onChange={(e) => setNews(e.target.checked)} /> Also tell the captain on WhatsApp when the
+              <input type="checkbox" name="newsOptIn" checked={news} onChange={(e) => setNews(e.target.checked)} /> Also tell the {manages ? 'manager and the captain' : 'captain'} on WhatsApp when the
               next tournament opens. (optional)
             </label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, color: 'var(--ink)' }}>
@@ -150,6 +202,7 @@ export function PlayerFields({
   sub,
   row,
   uidLabel,
+  nameLabel,
   emailRequired,
   onChange,
 }: {
@@ -158,6 +211,8 @@ export function PlayerFields({
   sub?: boolean;
   row: PlayerRow;
   uidLabel: string;
+  /** For the manager, whose box has a normal name instead of an In Game Name. */
+  nameLabel?: string;
   emailRequired?: boolean;
   onChange: (k: keyof PlayerRow, v: string) => void;
 }) {
@@ -166,20 +221,23 @@ export function PlayerFields({
     <div className={`player${sub ? ' player-sub' : ''}`}>
       <h4>{title}</h4>
       {note ? (
-        <p className="small muted" style={{ margin: '-4px 0 8px' }}>
+        <p className={nameLabel ? 'notice small' : 'small muted'} style={{ margin: nameLabel ? '8px 0 10px' : '-4px 0 8px' }}>
           {note}
         </p>
       ) : null}
       <div className="pf">
         <div>
-          <label>In Game Name{star}</label>
+          <label>
+            {nameLabel ?? 'In Game Name'}
+            {star}
+          </label>
           <input
             value={row.ign}
             onChange={(e) => onChange('ign', e.target.value)}
             required={!sub}
-            maxLength={20}
+            maxLength={nameLabel ? 40 : 20}
             autoComplete="off"
-            placeholder="As shown in Free Fire"
+            placeholder={nameLabel ? 'Your name' : 'As shown in Free Fire'}
           />
         </div>
         <div>

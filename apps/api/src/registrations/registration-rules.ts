@@ -23,12 +23,26 @@ const player = z.object({
     .or(z.literal('').transform(() => undefined)),
 });
 
+const manager = z.object({
+  name: z.string().trim().min(1, 'Manager name is required').max(40, 'Manager name is too long (max 40 characters)'),
+  uid: z.string().trim().min(1, 'Manager UID is required').max(20),
+  mobile: z.string().trim().regex(MOBILE, 'Manager mobile must be 10 digits starting 6–9'),
+  email: z.string().trim().toLowerCase().max(191).regex(EMAIL, 'Manager email is not valid'),
+});
+export type Manager = z.infer<typeof manager>;
+/** One manager can register this many teams in a tournament (owner's decision, 16 Dec 2026). */
+export const MAX_MANAGER_TEAMS = 5;
+/** Manager IDs look like MG-0001. */
+export const MANAGER_PREFIX = 'MG';
+
 export const registrationSchema = z.object({
   name: z.string().trim().min(1, 'Team name is required').max(30, 'Team name is too long (max 30 characters)'),
   players: z.array(player).length(4, '4 players are required'),
   sub: z
     .object({ ign: z.string().optional(), uid: z.string().optional(), mobile: z.string().optional(), email: z.string().optional() })
     .optional(),
+  /** Set when a manager registers the team: the manager has their own login, gets every message first, and does not play. */
+  manager: manager.optional(),
   /** The captain agreed to get match updates on WhatsApp. */
   waOptIn: z.boolean().optional(),
   /** The captain wants to hear on WhatsApp when the next tournament opens. */
@@ -56,6 +70,8 @@ export function buildRoster(
   uidPattern: RegExp,
 ): { ok: true; roster: CleanPlayer[] } | { ok: false; errors: string[] } {
   const errors: string[] = []; // the engine also requires the captain's (Player 1) email
+  const mgr = input.manager;
+  if (mgr && !uidPattern.test(mgr.uid)) errors.push('Manager: game UID is not valid');
 
   const subRaw = input.sub;
   const hasSub = !!subRaw && !E.isBlankPlayer({ name: subRaw.ign, uid: subRaw.uid, mobile: subRaw.mobile, email: subRaw.email });
@@ -92,6 +108,56 @@ export function buildRoster(
       email: p.email,
     })),
   };
+}
+
+/** A manager already in the tournament, with how many active teams they have. */
+export interface KnownManager {
+  id: string;
+  email: string;
+  mobile: string;
+  uid: string;
+  teams: number;
+}
+
+/**
+ * Who may be the captain and the manager of a team. A captain's email belongs to one team. A manager may have several
+ * teams, always with the same mobile, UID and email, and never plays. The manager and the captain have their own logins,
+ * so their emails must differ. `captainEmails` and `players` are those of the other active teams of the tournament.
+ * A manager with an `id` is an existing one whose details are checked again (edit), not a new registration.
+ */
+export function contactErrors(
+  team: { email: string; manager?: { id?: string; email: string; mobile: string; uid: string } | null; players: Array<{ uid: string; mobile: string }> },
+  captainEmails: string[],
+  managers: KnownManager[],
+  players: Array<{ uid: string; mobile: string }>,
+): string[] {
+  const errors: string[] = [];
+  const m = team.manager;
+  const others = managers.filter((x) => !m?.id || x.id !== m.id);
+  if (captainEmails.includes(team.email)) errors.push(`The captain email ${team.email} is already used by another team`);
+  if (m) {
+    const same = others.filter((x) => x.email === m.email || x.mobile === m.mobile || x.uid === m.uid);
+    if (m.id ? same.length : same.some((x) => x.email !== m.email || x.mobile !== m.mobile || x.uid !== m.uid))
+      errors.push(m.id ? 'These details belong to another manager' : 'This manager is already registered. Join using only the same mobile number, UID and email.');
+    else if (same.some((x) => x.teams >= MAX_MANAGER_TEAMS)) errors.push(`One manager can register up to ${MAX_MANAGER_TEAMS} teams`);
+    if (m.email === team.email) errors.push('The manager and the captain each have their own login, so they need different emails');
+    else if (captainEmails.includes(m.email)) errors.push(`The manager email ${m.email} is already used by a team captain`);
+    const all = [...players, ...team.players];
+    if (all.some((p) => p.uid === m.uid)) errors.push('The manager does not play: this UID is already used by a player');
+    if (all.some((p) => p.mobile === m.mobile)) errors.push('The manager does not play: this mobile number is already used by a player');
+  }
+  if (others.some((x) => x.email === team.email) && m?.email !== team.email) errors.push(`The captain email ${team.email} belongs to a team manager`);
+  team.players.forEach((p, i) => {
+    // The team's own manager is already covered above.
+    if (others.some((x) => (x.uid === p.uid && m?.uid !== p.uid) || (x.mobile === p.mobile && m?.mobile !== p.mobile)))
+      errors.push(`${i < 4 ? 'Player ' + (i + 1) : 'Substitute'}: this UID or mobile number belongs to a team manager`);
+  });
+  return errors;
+}
+
+/** The next Manager ID: one above the highest in the tournament. */
+export function managerCode(codes: string[]): string {
+  return teamCode(MANAGER_PREFIX, Math.max(0, ...codes.map((c) => Number(c.split('-')[1]) || 0)) + 1);
 }
 
 export function teamCode(prefix: string, n: number): string {

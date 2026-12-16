@@ -6,7 +6,7 @@ import { can, Principal } from '../auth/principal';
 import { randomToken, sha256 } from '../common/crypto';
 import { env } from '../config/env';
 import { RegistrationsService } from '../registrations/registrations.service';
-import type { RegistrationInput } from '../registrations/registration-rules';
+import type { RegistrationWithLogo } from '../registrations/team-logo';
 
 /** Private Wild Card invite links. Only a hash of the token is stored; the link is shown to the admin once. */
 @Injectable()
@@ -87,7 +87,7 @@ export class WildcardsService {
   }
 
   /** Public: register a Wild Card team with an invite. The invite row is locked so it is used once. */
-  async register(raw: string, input: RegistrationInput, ip?: string) {
+  async register(raw: string, input: RegistrationWithLogo, ip?: string) {
     return this.prisma.$transaction(
       async (tx) => {
         const found = await tx.wildcardInvite.findUnique({ where: { tokenHash: sha256(raw) }, select: { id: true } });

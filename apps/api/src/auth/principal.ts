@@ -13,6 +13,8 @@ export interface TeamPrincipal {
   type: 'team';
   id: string;
   tournamentId: string;
+  /** Set when the team's manager is logged in (id is then the team they have open). */
+  managerId?: string;
 }
 
 export function can(p: Principal | null | undefined, permission: string, tournamentId?: string): boolean {

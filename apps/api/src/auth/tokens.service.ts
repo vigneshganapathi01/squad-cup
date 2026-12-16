@@ -7,12 +7,14 @@ import { randomToken, sha256 } from '../common/crypto';
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_DAYS = 30;
 
-export type Subject = { type: 'staff'; userId: string } | { type: 'team'; teamId: string; tournamentId: string };
+export type Subject = { type: 'staff'; userId: string } | { type: 'team'; teamId: string; tournamentId: string; managerId?: string };
 
 export interface AccessClaims {
   sub: string;
   typ: 'staff' | 'team';
   tid?: string;
+  /** The manager, when a manager is logged in. */
+  mgr?: string;
 }
 
 /** Short access tokens (JWT, 15 min) + rotating refresh tokens (random, stored hashed, 30 days). */
@@ -25,7 +27,7 @@ export class TokensService {
 
   signAccess(s: Subject): string {
     const claims: AccessClaims =
-      s.type === 'staff' ? { sub: s.userId, typ: 'staff' } : { sub: s.teamId, typ: 'team', tid: s.tournamentId };
+      s.type === 'staff' ? { sub: s.userId, typ: 'staff' } : { sub: s.teamId, typ: 'team', tid: s.tournamentId, ...(s.managerId ? { mgr: s.managerId } : {}) };
     return this.jwt.sign(claims, { expiresIn: ACCESS_TTL_SECONDS });
   }
 
@@ -41,6 +43,7 @@ export class TokensService {
         subjectType: s.type === 'staff' ? 'STAFF' : 'TEAM',
         userId: s.type === 'staff' ? s.userId : null,
         teamId: s.type === 'team' ? s.teamId : null,
+        managerId: s.type === 'team' ? (s.managerId ?? null) : null,
         tokenHash: sha256(raw),
         familyId,
         expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86_400_000),
@@ -70,6 +73,16 @@ export class TokensService {
     if (row.subjectType === 'STAFF') {
       if (!row.userId || !row.user?.isActive) throw new UnauthorizedException('Please log in again');
       subject = { type: 'staff', userId: row.userId };
+    } else if (row.managerId) {
+      // A manager keeps the team they have open, or gets another one if it was rejected or withdrawn.
+      const own = await this.prisma.team.findMany({
+        where: { managerId: row.managerId, status: { notIn: ['REJECTED', 'WITHDRAWN'] } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, tournamentId: true },
+      });
+      const t = own.find((x) => x.id === row.teamId) ?? own[0];
+      if (!t) throw new UnauthorizedException('Please log in again');
+      subject = { type: 'team', teamId: t.id, tournamentId: t.tournamentId, managerId: row.managerId };
     } else {
       if (!row.teamId || !row.team || ['REJECTED', 'WITHDRAWN'].includes(row.team.status)) {
         throw new UnauthorizedException('Please log in again');

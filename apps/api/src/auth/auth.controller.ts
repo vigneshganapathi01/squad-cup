@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { env } from '../config/env';
 import { AuthService } from './auth.service';
-import { CurrentPrincipal, Public } from './decorators';
+import { CurrentPrincipal, Public, TeamOnly } from './decorators';
 import { MIN_PASSWORD } from './password';
 import type { Principal } from './principal';
 import { REFRESH_TTL_DAYS, TokensService } from './tokens.service';
@@ -54,6 +54,21 @@ export class AuthController {
   @HttpCode(200)
   async teamLogin(@Body(new ZodPipe(teamLogin)) b: z.infer<typeof teamLogin>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const r = await this.auth.teamLogin(b.login, b.password, req.ip, req.get('user-agent'));
+    setRefreshCookie(res, r.refresh.raw);
+    return { accessToken: r.access, who: r.who };
+  }
+
+  @TeamOnly()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Post('team/switch')
+  @HttpCode(200)
+  async switchTeam(
+    @CurrentPrincipal() p: Principal,
+    @Body(new ZodPipe(z.object({ teamId: z.string().min(1).max(40) }))) b: { teamId: string },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const r = await this.auth.switchTeam(p, b.teamId, req.cookies?.[REFRESH_COOKIE], req.get('user-agent'));
     setRefreshCookie(res, r.refresh.raw);
     return { accessToken: r.access, who: r.who };
   }

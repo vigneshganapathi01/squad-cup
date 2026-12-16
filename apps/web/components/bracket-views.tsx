@@ -438,7 +438,7 @@ function Pools({ c, st, q: query, me }: { c: Competition; st: CStage; q: string;
                       key={id}
                       className={`tchip${up || win ? ' up' : lead && st.status !== 'done' ? ' lead' : ''}${hit(r.team.name) ? ' hit' : ''}${r.team.code === me ? ' me' : ''}`}
                     >
-                      <Avatar name={r.team.name} size={18} />
+                      <Avatar name={r.team.name} logoUrl={r.team.logoUrl} size={18} />
                       <span>{r.team.name}</span>
                       {r.team.wildCard ? <b className="lx-wcchip">WC</b> : null}
                       {played ? <em>{scoreText(r)}</em> : null}
@@ -561,7 +561,7 @@ function WcRoute({ c }: { c: Competition }) {
                     {Array.from({ length: wcN }, (_, k) =>
                       joined[k] ? (
                         <span key={k} className="rt-chip named">
-                          <Avatar name={joined[k].name} size={18} />
+                          <Avatar name={joined[k].name} logoUrl={joined[k].logoUrl} size={18} />
                           {joined[k].name}
                         </span>
                       ) : (
@@ -762,7 +762,7 @@ function Poster({ c, me, organiser }: { c: Competition; me: string | null; organ
   const champ = lastStage && lastStage.status === 'done' ? finalRows(lastStage)[0] : null;
   const plate = (r: StandingRow, side: string, score: React.ReactNode, hi: boolean) => (
     <div key={r.teamId} className={`lx-plate ${side}${hi ? ' hi' : ''}${r.team.code === me ? ' me' : ''}${r.team.wildCard ? ' wc' : ''}`}>
-      <Avatar name={r.team.name} size={22} />
+      <Avatar name={r.team.name} logoUrl={r.team.logoUrl} size={22} />
       <span>{r.team.name}</span>
       {r.team.wildCard ? <b className="lx-wcchip">WC</b> : null}
       <i>{score}</i>
@@ -774,7 +774,7 @@ function Poster({ c, me, organiser }: { c: Competition; me: string | null; organ
       {rows && rows.length ? (
         rows.map((r) => (
           <div key={r.teamId} className={`lx-plate ${side} wc${r.team.code === me ? ' me' : ''}`}>
-            <Avatar name={r.team.name} size={22} />
+            <Avatar name={r.team.name} logoUrl={r.team.logoUrl} size={22} />
             <span>{r.team.name}</span>
             <b className="lx-wcchip">WC</b>
           </div>
@@ -917,7 +917,7 @@ function Poster({ c, me, organiser }: { c: Competition; me: string | null; organ
                 <div className="lx-cup">{TROPHY}</div>
                 {champ ? (
                   <div className="lx-crest">
-                    <Avatar name={champ.team.name} size={64} />
+                    <Avatar name={champ.team.name} logoUrl={champ.team.logoUrl} size={64} />
                     <b>{champ.wins !== undefined ? `${champ.wins} wins` : `${champ.points} pts`}</b>
                   </div>
                 ) : null}

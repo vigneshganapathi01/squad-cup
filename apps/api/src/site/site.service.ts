@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { AuditService } from '../audit/audit.service';
 import { can, type Principal } from '../auth/principal';
 import { imageKind, type Upload } from '../ocr/ocr.service';
+import { mediaPath } from '../common/media-path';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Uploads are kept in the database (arena.media), so the sizes are small on purpose. */
@@ -33,7 +34,7 @@ export function byteRange(header: string | undefined, size: number): [number, nu
   return start >= size || start > end ? 'bad' : [start, end];
 }
 
-export const mediaPath = (id: string | null | undefined) => (id ? `/media/${id}` : null);
+export { mediaPath };
 
 /** Admin → Ads & sponsors, and the files they use (demo site viewAds, sponsorsCard, tournament logo). */
 @Injectable()
@@ -67,8 +68,9 @@ export class SiteService {
   async upload(p: Principal, tournamentId: string, file: Upload | undefined) {
     this.need(p, tournamentId);
     // Files nobody used within a day (the form was closed before saving) are removed.
+    const logos = await this.prisma.team.findMany({ where: { tournamentId, logoKey: { not: null } }, select: { logoKey: true } });
     await this.prisma.media.deleteMany({
-      where: { tournamentId, isPublic: true, createdAt: { lt: new Date(Date.now() - 86_400_000) }, ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} } },
+      where: { id: { notIn: logos.map((x) => x.logoKey!) }, tournamentId, isPublic: true, createdAt: { lt: new Date(Date.now() - 86_400_000) }, ads: { none: {} }, sponsors: { none: {} }, logoOf: { none: {} } },
     });
     const m = await this.store(tournamentId, file, true);
     return { id: m.id, kind: m.mime.startsWith('video/') ? 'video' : 'image', url: mediaPath(m.id) };

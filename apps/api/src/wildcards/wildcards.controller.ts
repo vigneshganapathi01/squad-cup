@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { ZodPipe } from '../common/zod.pipe';
 import { CurrentPrincipal, Public, RequirePermissions } from '../auth/decorators';
 import type { Principal } from '../auth/principal';
-import { registrationSchema } from '../registrations/registration-rules';
+import { registrationWithLogoSchema } from '../registrations/team-logo';
 import { WildcardsService } from './wildcards.service';
 
 const create = z.object({
@@ -13,7 +13,7 @@ const create = z.object({
   email: z.string().trim().email().max(191).optional(),
 });
 const token = z.object({ token: z.string().min(20).max(200) });
-const registerWithInvite = token.extend({ team: registrationSchema });
+const registerWithInvite = token.extend({ team: registrationWithLogoSchema });
 
 // Tokens travel in the request body (not the URL), so they never appear in server logs.
 @Controller()

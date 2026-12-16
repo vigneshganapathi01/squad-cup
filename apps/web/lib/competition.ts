@@ -3,6 +3,7 @@ export interface TeamRef {
   id: string;
   code: string;
   name: string;
+  logoUrl: string | null;
   wildCard: boolean;
 }
 export interface StandingRow {

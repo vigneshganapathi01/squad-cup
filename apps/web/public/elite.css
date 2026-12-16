@@ -527,3 +527,23 @@ html body .card.lb .res-table tbody.res-grp:not(:first-of-type) tr:first-child t
 .reset-msg.no{border-color:rgba(239,83,80,.5);background:rgba(239,83,80,.12);color:#ffc9c7}
 .reset-msg b{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#35c46a;color:#04130a;font:700 13px/1 Arial,sans-serif}
 .reset-msg.no b{background:#ef5350;color:#fff}
+
+/* Team logo: the picker on the forms, and the uploaded logo wherever a team emblem is shown. */
+.logo-field{display:flex;align-items:center;gap:14px;margin:0 0 10px}
+.logo-field>div{flex:1;min-width:0}
+.logo-field input[type=file]{width:100%}
+.logo-field .set-logo{flex:none;border-radius:8px;font-size:12px}
+html body span.av.av-logo{background:transparent!important;box-shadow:none!important;border:0!important;clip-path:none!important;border-radius:4px!important;overflow:hidden}
+html body span.av.av-logo img{display:block;width:100%;height:100%;object-fit:contain;margin:0!important;border:0!important;border-radius:0!important}
+html body .groupcard li span.av.av-logo{overflow:visible}
+
+/* Registration: "Join as" Captain or Manager, and the manager's team switcher on My Team. */
+.role-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px;padding:0;border:0;min-width:0}
+.role-pick legend{padding:0;margin:0 0 6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--ink)}
+.role-pick label{display:flex;align-items:flex-start;gap:10px;margin:0;padding:12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;text-transform:none;letter-spacing:0}
+.role-pick label.on{border-color:var(--accent);background:rgba(34,195,238,.08)}
+.role-pick label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.role-pick input{width:auto;margin:3px 0 0;flex:none}
+.role-pick b{display:block;font-size:15px;color:var(--ink)}
+.role-pick small{display:block;margin-top:2px;font-size:12px;font-weight:400;line-height:1.35;color:var(--muted)}
+.team-switch{margin:0 0 14px}

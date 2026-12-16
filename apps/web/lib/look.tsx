@@ -2,6 +2,7 @@
 import * as E from '@justice/engine';
 import type { ReactNode } from 'react';
 import type { TeamStatus } from './types';
+import { mediaSrc } from './api';
 import { IC } from './icons';
 
 export const Svg = ({ d, className }: { d: string; className?: string }) => (
@@ -27,7 +28,15 @@ function teamIcon(name: string) {
   }
   return null;
 }
-export function Avatar({ name, size = 22 }: { name: string; size?: number }) {
+/** The team's own logo when it has one, else the emblem. */
+export function Avatar({ name, logoUrl, size = 22 }: { name: string; logoUrl?: string | null; size?: number }) {
+  if (logoUrl)
+    return (
+      <span className="av av-logo" style={{ width: size, height: size }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={mediaSrc(logoUrl)} alt="" loading="lazy" />
+      </span>
+    );
   const ini = name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const c = COLORS[[...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COLORS.length];
   const ic = teamIcon(name);

@@ -91,7 +91,7 @@ export function Hero({ t, route, teams }: { t: TournamentInfo; route: string; te
             {shown.length ? (
               <span className="th-avs">
                 {shown.map((x) => (
-                  <Avatar key={x.code} name={x.name} size={26} />
+                  <Avatar key={x.code} name={x.name} logoUrl={x.logoUrl} size={26} />
                 ))}
                 {approved.length > 4 ? <em>+{approved.length - 4}</em> : null}
               </span>

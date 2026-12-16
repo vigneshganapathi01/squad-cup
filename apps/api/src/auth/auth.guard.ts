@@ -45,9 +45,10 @@ export class AuthGuard implements CanActivate {
     const claims = this.tokens.verifyAccess(header.slice(7));
 
     if (claims.typ === 'team') {
-      const team = await this.prisma.team.findUnique({ where: { id: claims.sub }, select: { status: true, tournamentId: true } });
+      const team = await this.prisma.team.findUnique({ where: { id: claims.sub }, select: { status: true, tournamentId: true, managerId: true } });
       if (!team || ['REJECTED', 'WITHDRAWN'].includes(team.status)) return null;
-      return { type: 'team', id: claims.sub, tournamentId: team.tournamentId };
+      if (claims.mgr && team.managerId !== claims.mgr) return null;
+      return { type: 'team', id: claims.sub, tournamentId: team.tournamentId, managerId: claims.mgr };
     }
 
     const user = await this.prisma.user.findUnique({

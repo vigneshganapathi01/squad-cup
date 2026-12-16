@@ -47,3 +47,21 @@ export async function uploadShot(matchId: string, file: File) {
   return api<{ id: string }>(`/admin/matches/${matchId}/screenshots`, { method: 'POST', body: fd });
 }
 export const logoFile = (file: File) => fitImage(file, 320, 320, true);
+
+const MAX_TEAM_LOGO = 100 * 1024;
+/** A team logo, made small in the browser (256 pixels, under 100 KB), as a data: address. It is sent with the form. */
+export async function teamLogo(file: File): Promise<string> {
+  let out: Blob | undefined;
+  for (const side of [256, 192, 128]) {
+    out = await fitImage(file, side, side, true);
+    if (out.size <= MAX_TEAM_LOGO) break;
+  }
+  return new Promise((ok, bad) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => bad(new ApiError('Could not read that image.', 0));
+    r.readAsDataURL(out!);
+  });
+}
+/** The base64 part of a data: address, as the server wants it. */
+export const logoData = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(',') + 1);

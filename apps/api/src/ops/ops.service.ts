@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { OutboxService } from '../notifications/outbox.service';
+import { MGR, OutboxService } from '../notifications/outbox.service';
 import { can, Principal } from '../auth/principal';
 import { waText } from '../notifications/whatsapp-texts';
 import { WhatsappSenderService } from '../notifications/whatsapp-sender.service';
@@ -151,13 +151,20 @@ export class OpsService {
     this.need(p, 'registration.view', tournamentId);
     const teams = await this.prisma.team.findMany({
       where: { tournamentId },
-      select: { id: true, name: true, loginEmail: true, waOptIn: true, newsOptIn: true, status: true, members: { where: { isCaptain: true }, select: { ign: true, mobile: true } } },
+      select: { id: true, name: true, loginEmail: true, waOptIn: true, newsOptIn: true, status: true, managerId: true, members: { where: { isCaptain: true }, select: { ign: true, mobile: true } } },
     });
+    const managers = await this.prisma.manager.findMany({ where: { tournamentId }, select: { id: true, name: true, mobile: true, email: true } });
+    const mgrByEmail = new Map(managers.map((m) => [m.email.toLowerCase(), m]));
     const byEmail = new Map(teams.map((t) => [t.loginEmail.toLowerCase(), t]));
-    const optIn = new Map(teams.filter((t) => t.members[0]).map((t) => [t.members[0].mobile, t]));
+    const optIn = new Map<string, { waOptIn: boolean; newsOptIn: boolean }>(teams.filter((t) => t.members[0]).map((t) => [t.members[0].mobile, t]));
+    // A manager gets automatic messages when the box was ticked for any of their teams (same rule as the sender).
+    for (const m of managers) {
+      const own = teams.filter((t) => t.managerId === m.id);
+      optIn.set(m.mobile, { waOptIn: own.some((t) => t.waOptIn), newsOptIn: own.some((t) => t.newsOptIn) });
+    }
     const full = env().WA_TEMPLATES === 'full';
     const emails = await this.prisma.messageOutbox.findMany({
-      where: { channel: 'EMAIL', toAddress: { in: [...byEmail.keys()] } },
+      where: { channel: 'EMAIL', toAddress: { in: [...byEmail.keys(), ...mgrByEmail.keys()] } },
       orderBy: { createdAt: 'desc' },
       take: 2000,
     });
@@ -213,6 +220,14 @@ export class OpsService {
       if (m.status === 'SENT') email.sent++;
       else if (m.status === 'FAILED') email.failed++;
       else email.pending++;
+      const mgr = mgrByEmail.get(m.toAddress.toLowerCase());
+      if (mgr) {
+        // The manager's copy: the message itself says which of their teams it is about. Their own login emails have no WhatsApp copy.
+        const d = m.payload as Record<string, unknown>;
+        const text = m.idempotencyKey.endsWith(MGR) ? waText(m.template, d, mgr.name) : null;
+        if (text) wa.push(row('wa:' + m.idempotencyKey, tplName(m, mgr.name), String(d.teamName ?? d.team ?? ''), mgr.mobile, text, m.createdAt));
+        continue;
+      }
       const t = byEmail.get(m.toAddress.toLowerCase());
       const cap = t?.members[0];
       if (!t || !cap) continue;
@@ -257,8 +272,17 @@ export class OpsService {
     await this.prisma.$transaction(
       async (tx) => {
         const caps = await this.outbox.captains(tx, teams.map((x) => x.id));
-        for (const [id, cap] of caps)
-          await this.outbox.queueWhatsapp(tx, { key: `next:${tag}:${id}`, to: cap.mobile, template: 'next-tournament', payload: { tournamentId, team: cap.team, captain: cap.captain, tournament: t.name, next, at: opens.toISOString() } });
+        const mgrs = await this.outbox.managers(tx, teams.map((x) => x.id));
+        const told = new Set<string>(); // a manager of several teams gets the news once
+        for (const [id, cap] of caps) {
+          const news = { tournamentId, team: cap.team, tournament: t.name, next, at: opens.toISOString() };
+          const mgr = mgrs.get(id);
+          if (mgr && !told.has(mgr.id)) {
+            told.add(mgr.id);
+            await this.outbox.queueWhatsapp(tx, { key: `next:${tag}:${mgr.id}`, to: mgr.mobile, template: 'next-tournament', payload: { ...news, captain: mgr.name } });
+          }
+          await this.outbox.queueWhatsapp(tx, { key: `next:${tag}:${id}`, to: cap.mobile, template: 'next-tournament', payload: { ...news, captain: cap.captain } });
+        }
         await this.audit.log(p, { action: 'tournament.next_announced', entity: 'tournament', entityId: tournamentId, summary: `${next}: ${caps.size} captains` }, tx);
       },
       { timeout: 60_000 },

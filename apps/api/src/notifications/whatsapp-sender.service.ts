@@ -97,15 +97,15 @@ export class WhatsappSenderService implements OnModuleInit, OnModuleDestroy {
       if (room <= 0) return 0;
       const full = env().WA_TEMPLATES === 'full';
       const rows = await this.prisma.$transaction(async (tx) => {
-        // Only captains who opted in: the captain of an active team in the message's tournament, with that mobile.
+        // Only captains who opted in: the captain of an active team in the message's tournament, with that mobile (or its manager).
         const ids = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT o.id FROM arena.message_outbox o
           WHERE o.channel = 'WHATSAPP' AND o.status = 'PENDING' AND o.send_after <= now() AND o.template <> 'wa-manual'
             AND EXISTS (
-              SELECT 1 FROM arena.team_members m JOIN arena.teams t ON t.id = m.team_id
+              SELECT 1 FROM arena.team_members m JOIN arena.teams t ON t.id = m.team_id LEFT JOIN arena.managers g ON g.id = t.manager_id
               WHERE m.is_captain AND m.active_tournament_id IS NOT NULL AND t.tournament_id = o.payload->>'tournamentId'
                 -- "Your number was changed" also goes to the captain's old number.
-                AND (m.mobile = o.to_address OR (o.template = 'login-changed' AND t.id = o.payload->>'teamId'))
+                AND (m.mobile = o.to_address OR g.mobile = o.to_address OR (o.template = 'login-changed' AND t.id = o.payload->>'teamId'))
                 -- News needs its own tick and its own Meta template (WA_TEMPLATES=full); until then it waits for the Send button.
                 AND CASE WHEN o.template = 'next-tournament' THEN t.news_opt_in AND ${full}::boolean ELSE t.wa_opt_in END)
             -- Settings → "Pause automatic WhatsApp messages": they wait in the queue.
@@ -113,7 +113,7 @@ export class WhatsappSenderService implements OnModuleInit, OnModuleDestroy {
           ORDER BY o.created_at LIMIT ${Math.min(limit, room)} FOR UPDATE OF o SKIP LOCKED`;
         if (!ids.length) return [];
         await tx.messageOutbox.updateMany({ where: { id: { in: ids.map((x) => x.id) } }, data: { status: 'SENDING', attempts: { increment: 1 } } });
-        return tx.messageOutbox.findMany({ where: { id: { in: ids.map((x) => x.id) } } });
+        return tx.messageOutbox.findMany({ where: { id: { in: ids.map((x) => x.id) } }, orderBy: { createdAt: 'asc' } });
       });
       for (const m of rows) {
         const tpl = metaTemplate(m.template, m.payload as Record<string, unknown>);
