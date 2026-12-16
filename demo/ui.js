@@ -188,6 +188,7 @@
     var mb = top.querySelector('.m-bar');
     if (!mb) { mb = document.createElement('a'); mb.className = 'm-bar'; mb.href = '#/overview'; mb.innerHTML = '<span class="m-logo"></span><span class="m-t"><b></b><span></span></span>'; top.insertBefore(mb, top.firstChild); }
     var img = document.querySelector('#app .th-logo img'), lg = mb.querySelector('.m-logo');
+    if (!img) img = document.querySelector('.frame>.top .brand img'); /* screens without the hero: use the header logo */
     var want = img ? img.getAttribute('src') : '';
     if (lg.getAttribute('data-src') !== want) {
       lg.setAttribute('data-src', want); lg.innerHTML = '';
@@ -267,9 +268,10 @@
    Three colour roles (accent, action, win) + the surface tone, presets, native colour pickers, hue sliders,
    a live preview and "Copy CSS" to make a choice permanent. Saved in this browser only. */
 (function () {
-  var KEY = 'sc-theme-v2';
-  var DEF = { acc: '#3fc8f4', act: '#ff6a13', win: '#b6ff1a', prz: '#ff6a13', sh: 222, ss: 14, dk: 0 };
+  var KEY = 'sc-theme-v3';
+  var DEF = { acc: '#00d9ff', act: '#2dff2d', win: '#2dff2d', prz: '#ffd600', sh: 205, ss: 14, dk: 0 }; /* Justice Arena colour system */
   var PRESETS = [
+    ['Arena', DEF],
     ['Behance', { acc: '#3fc8f4', act: '#ff6a13', win: '#b6ff1a', prz: '#ff6a13', sh: 222, ss: 14, dk: 0 }],
     ['Violet', { acc: '#8a7bff', act: '#ff6a13', win: '#2fd67b', prz: '#f5b81c', sh: 234, ss: 22, dk: 2 }],
     ['Crimson', { acc: '#ff4655', act: '#ffb000', win: '#b6ff1a', prz: '#ffb000', sh: 350, ss: 10, dk: 0 }],
@@ -303,7 +305,8 @@
   function apply(t) {
     var st = document.documentElement.style, o = vars(DEF);
     Object.keys(o).forEach(function (k) { st.removeProperty(k); });
-    if (!t) return;
+    if (!t || same(t, DEF)) { document.documentElement.setAttribute('data-pal', 'arena'); return; } /* exact palette lives in app-v2.css */
+    document.documentElement.removeAttribute('data-pal');
     o = vars(t); Object.keys(o).forEach(function (k) { st.setProperty(k, o[k]); });
   }
   function load() { try { var t = JSON.parse(localStorage.getItem(KEY)); return t && t.acc ? Object.assign({}, DEF, t) : null; } catch (e) { return null; } }
@@ -409,5 +412,103 @@
     var app = document.getElementById('app');
     if (app) new MutationObserver(trim).observe(app, { childList: true, subtree: true });
     trim();
+  });
+})();
+
+/* UI only (V2): section titles get a small context note on the right, counted from what is already on the page. */
+(function () {
+  function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function note(h) {
+    var box = h.nextElementSibling, n; if (!box) return '';
+    if ((n = box.querySelectorAll('.mcard').length)) return count(n, 'match', 'matches');
+    if (box.matches('.card.lb') && (n = box.querySelectorAll('tbody tr').length)) return count(n, 'team', 'teams');
+    if (box.querySelector('.prow')) return 'Whole tournament';
+    return '';
+  }
+  function titles() {
+    document.querySelectorAll('#app .page-body h2:not([data-ctx])').forEach(function (h) {
+      var t = note(h); h.setAttribute('data-ctx', t); if (!t) return;
+      var s = document.createElement('span'); s.className = 'h2-ctx'; s.textContent = t; h.appendChild(s);
+    });
+  }
+
+  /* Match result page: title, date and map become one strip, with the top three teams on a panel below.
+     Everything is read from the heading and the result table the page already shows. */
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function matchHead() {
+    if (!/^#\/match\//.test(location.hash)) return;
+    var app = document.getElementById('app'), h1 = app.querySelector(':scope > h1'), sub = app.querySelector(':scope > h1 + .sub'), card = app.querySelector(':scope > .card.lb');
+    if (!h1 || !sub || !card) return;
+    var name = h1.textContent.split(' · '), info = sub.textContent.split(' · '), when = info.slice(1).join(' · ').split(', ');
+    var match = name.pop(), time = when.pop(), wrap = el('section', 'mh'), strip = el('div', 'mh-strip');
+    h1.textContent = ''; h1.appendChild(el('span', 'mh-where', name.join(' · '))); h1.appendChild(document.createTextNode(' ')); h1.appendChild(el('span', 'mh-no', match));
+    sub.textContent = ''; sub.appendChild(el('b', 'mh-time', time)); sub.appendChild(el('span', 'mh-date', when.join(', ')));
+    var tags = el('div', 'mh-tags'); if (info[0]) tags.appendChild(el('span', 'mh-map', info[0])); tags.appendChild(el('span', 'badge b-ok', 'Completed'));
+    app.insertBefore(wrap, h1); strip.appendChild(h1); strip.appendChild(sub); strip.appendChild(tags); wrap.appendChild(strip);
+
+    var table = card.querySelector('table.res-table'), heads = table ? table.querySelectorAll('thead th') : [];
+    if (!table || !/team kills/i.test(heads[heads.length - 3] ? heads[heads.length - 3].textContent : '')) return;
+    var pod = el('ol', 'mh-pod');
+    table.querySelectorAll('tbody.res-grp').forEach(function (g) {
+      var td = g.querySelector('tr').children, place = td[0].textContent.trim(), tn = td[1].querySelector('.tn'), n = td.length;
+      if (!/^[123]$/.test(place) || !tn) return;
+      var li = el('li', 'p' + place), av = tn.querySelector('.av, img'), nm = tn.querySelector('.av + span, img + span');
+      li.appendChild(el('span', 'mh-place', place === '1' ? 'Booyah' : place === '2' ? '2nd' : '3rd'));
+      if (av) { av = av.cloneNode(true); av.classList.add('mh-av'); li.appendChild(av); }
+      li.appendChild(el('b', 'mh-team', (nm || tn).textContent.trim()));
+      var st = el('span', 'mh-stats');
+      [[td[n - 3], 'Kills'], [td[n - 2], 'Pos pts'], [td[n - 1], 'Total']].forEach(function (x) { var i = el('span'); i.appendChild(el('b', '', x[0].textContent.trim())); i.appendChild(document.createTextNode(x[1])); st.appendChild(i); });
+      li.appendChild(st); pod.appendChild(li);
+    });
+    if (pod.children.length) wrap.appendChild(pod);
+  }
+  function run() { try { titles(); matchHead(); } catch (e) {} }
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app');
+    if (app) new MutationObserver(run).observe(app, { childList: true, subtree: true });
+    run();
+  });
+})();
+
+/* UI only (V2, Overview): the live match reads as one strip. Time and date are split from the text already there,
+   and the tournament logo is repeated, faded, on the right. */
+(function () {
+  function strip() {
+    if (document.documentElement.getAttribute('data-mr') !== 'overview') return;
+    document.querySelectorAll('#app .mcard.is-live:not([data-strip])').forEach(function (c) {
+      c.setAttribute('data-strip', '');
+      var w = c.querySelector(':scope > .mtitle + .small'), p = w ? w.textContent.trim().split(' \u00b7 ') : [];
+      if (w && p.length === 2) {
+        w.textContent = ''; w.classList.add('lv-when');
+        var t = document.createElement('b'), d = document.createElement('span');
+        t.className = 'lv-time'; t.textContent = p[1]; d.className = 'lv-date'; d.textContent = p[0];
+        w.appendChild(t); w.appendChild(document.createTextNode(' ')); w.appendChild(d);
+      }
+      var logo = document.querySelector('#app .th-logo img');
+      if (logo) { var m = logo.cloneNode(); m.removeAttribute('id'); m.removeAttribute('style'); m.className = 'lv-mark'; m.alt = ''; m.setAttribute('aria-hidden', 'true'); c.appendChild(m); }
+    });
+    document.querySelectorAll('#app .card').forEach(function (c) { var r = c.querySelector(':scope > .prow .rk'); if (r) r.classList.add('lead'); });
+  }
+  function run() { try { strip(); } catch (e) {} }
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app');
+    if (app) new MutationObserver(run).observe(app, { childList: true, subtree: true });
+    new MutationObserver(run).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mr'] });
+    run();
+  });
+})();
+
+/* UI only (V2, every screen): tag LIVE badges and the login card so the stylesheet can reach them. */
+(function () {
+  function run() {
+    try {
+      document.querySelectorAll('#app .badge.b-bad:not(.b-live)').forEach(function (b) { if (/^\W*live\b/i.test(b.textContent)) b.classList.add('b-live'); });
+      document.querySelectorAll('#app .card:not(.lit)>form[data-form$="login"]').forEach(function (f) { f.parentNode.classList.add('lit'); });
+    } catch (e) {}
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app');
+    if (app) new MutationObserver(run).observe(app, { childList: true, subtree: true });
+    run();
   });
 })();
