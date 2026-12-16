@@ -525,3 +525,25 @@
     run();
   });
 })();
+
+/* UI only: one green button per screen. The main action gets .btn-main; every other button takes the cyan gradient in the stylesheet.
+   A page's own action comes first (Sign in, Save settings), then the header button. Small symbol and delete buttons stay quiet. */
+(function () {
+  function pick() {
+    var app = document.getElementById('app'); if (!app) return;
+    var all = [].slice.call(app.querySelectorAll('.btn')).filter(function (b) { return b.offsetParent && !b.closest('.tl-pan'); });
+    var fill = all.filter(function (b) { return !b.matches('.ghost,.red') && !b.closest('td'); });
+    var big = fill.filter(function (b) { return !b.matches('.small') && !b.closest('.th'); });
+    var main = big[0] || fill.filter(function (b) { return b.closest('.th'); })[0] || fill.filter(function (b) { return b.matches('button') && !b.matches('.ov-ad-cta'); })[0];
+    app.querySelectorAll('.btn-main').forEach(function (b) { if (b !== main) b.classList.remove('btn-main'); });
+    if (main) main.classList.add('btn-main');
+    all.forEach(function (b) { var t = b.textContent.trim(); b.classList.toggle('btn-quiet', t.length < 2 || /^(delete|remove|reject|reset)\b/i.test(t)); });
+  }
+  function run() { try { pick(); } catch (e) {} }
+  document.addEventListener('DOMContentLoaded', function () {
+    var app = document.getElementById('app');
+    if (app) new MutationObserver(run).observe(app, { childList: true, subtree: true });
+    new MutationObserver(run).observe(document.documentElement, { attributes: true, attributeFilter: ['data-mr'] });
+    run();
+  });
+})();

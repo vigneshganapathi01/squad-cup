@@ -983,3 +983,62 @@ html.v2[data-mr] body #app .card.lb table.mini tbody tr:first-child td b,html.v2
   html.v2[data-mr] body #app .card.lb table.mini td::after,html.v2[data-mr] body #app .card.lb table.mini td::before{content:none!important}
 }
 html.v2[data-mr] body #app .card.lb td.rk,html.v2[data-mr] body #app table.m-std td:first-child{text-indent:0!important;justify-content:center;justify-items:center}
+
+/* ===== V4: real team logos in full colour on one quiet plate (samples and uploaded logos alike), Google Material Icons ===== */
+html.v2[data-mr] body #app img.av{display:inline-block!important;flex:none;box-sizing:border-box;object-fit:contain;padding:3px!important;clip-path:none!important;border:0!important;border-radius:7px!important;filter:none!important;
+  background:radial-gradient(90% 90% at 50% 0,rgba(255,255,255,.13),rgba(255,255,255,.03) 70%),#262e35!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)!important;transition:transform .25s var(--ease-out),box-shadow .25s}
+html.v2[data-mr] body #app :is(.tw td,.groupcard li,.lb td,.prow) img.av{width:38px!important;height:38px!important}
+html.v2[data-mr] body #app .cb-row img.av{width:27px!important;height:27px!important;padding:2px!important;border-radius:5px!important}
+html.v2[data-mr] body #app :is(.avs,.th-avs)>img.av{border-radius:50%!important;padding:5px!important;background:radial-gradient(90% 90% at 50% 0,#36414a,#1b2227 75%)!important;box-shadow:0 0 0 2px var(--v2-s1)!important}
+html.v2[data-mr] body #app .th-meta .th-avs>img.av{width:30px!important;height:30px!important;padding:4px!important}
+html.v2[data-mr] body #app :is(tr,li,.cb-row):hover img.av{transform:scale(1.1);box-shadow:inset 0 0 0 1px rgba(var(--v2-acc-rgb),.5)!important}
+/* filled icons in the team tag (they were outlines) */
+html.v2[data-mr] body #app .fxtag svg,html.v2[data-mr] body #app .card.lb .fxtag svg{fill:currentColor!important;stroke:none!important;width:15px;height:15px}
+html.v2[data-mr] body #app .th .th-meta .th-avs>img.av,html.v2[data-mr] body #app .mcard .avs>img.av{background:radial-gradient(90% 90% at 50% 0,#3a4650,#1d252b 75%)!important;filter:none!important}
+html.v2[data-mr] body #app .th .th-meta .th-avs>img.av{width:32px!important;height:32px!important;padding:5px!important}
+html.v2[data-mr] body #app .mcard .avs>img.av{width:38px!important;height:38px!important;padding:6px!important}
+html.v2[data-mr] body.is-admin #app .side a svg{width:20px!important;height:20px!important}
+html.v2[data-mr] body .frame>.rail a svg{width:23px;height:23px}
+html.v2[data-mr] body #app .th-stats>div:not(.th-cd)>svg{width:24px;height:24px}
+html.v2[data-mr] body #app .th-meta>span>svg{width:17px;height:17px}
+@media(max-width:700px){html.v2[data-mr] body #app :is(.tw td,.groupcard li,.lb td,.prow) img.av{width:34px!important;height:34px!important}}
+html.v2[data-mr] body #app .th .th-meta .th-avs>img.av{width:34px!important;height:34px!important;padding:7px!important}
+html.v2[data-mr] body #app .mcard .avs>img.av{width:40px!important;height:40px!important;padding:8px!important}
+html.v2[data-mr] body.is-admin #app .page-body>.tw tbody td img.av{width:38px!important;height:38px!important;display:inline-block!important;border-radius:7px!important;background:radial-gradient(90% 90% at 50% 0,rgba(255,255,255,.13),rgba(255,255,255,.03) 70%),#262e35!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09)!important}
+@media(max-width:700px){html.v2[data-mr] body #app .card.lb td img.av,html.v2[data-mr] body #app table.m-std td img.av{width:32px!important;height:32px!important;margin-left:-6px!important}}
+html.v2[data-mr] body #app img.av,html.v2[data-mr] body #app :is(.avs,.th-avs)>img.av{object-fit:contain!important;box-sizing:border-box!important}
+/* round stacks: the circle is painted behind the logo, because border-radius would also cut the logo itself */
+html.v2[data-mr] body #app .th .th-meta .th-avs>img.av,html.v2[data-mr] body #app .mcard .avs>img.av{border-radius:0!important;box-shadow:none!important;background:radial-gradient(circle closest-side,#2a343c 0 87%,var(--v2-s1) 90% 98%,transparent 100%)!important}
+
+/* ===== V4b: slightly smaller logos, stat tiles no longer cut on hover, one green button per screen ===== */
+html.v2[data-mr] body #app :is(.tw td,.groupcard li,.lb td,.prow) img.av,html.v2[data-mr] body.is-admin #app .page-body>.tw tbody td img.av{width:33px!important;height:33px!important}
+html.v2[data-mr] body #app .cb-row img.av{width:24px!important;height:24px!important}
+html.v2[data-mr] body #app .th .th-meta .th-avs>img.av{width:31px!important;height:31px!important;padding:6px!important}
+html.v2[data-mr] body #app .mcard .avs>img.av{width:36px!important;height:36px!important;padding:7px!important}
+@media(max-width:700px){
+  html.v2[data-mr] body #app :is(.tw td,.groupcard li,.lb td,.prow) img.av{width:30px!important;height:30px!important}
+  html.v2[data-mr] body #app .card.lb td img.av,html.v2[data-mr] body #app table.m-std td img.av{width:28px!important;height:28px!important;margin-left:-4px!important}
+}
+/* the row of tiles clipped anything that rose above it */
+@media(min-width:701px){html.v2[data-mr] body #app .th-stats{overflow:visible!important}}
+@media(max-width:700px){html.v2[data-mr] body #app .th-stats>div:hover{transform:none!important}}
+
+/* gradient button: deep cyan, light centre, bright cyan, dark text */
+html.v2{--v4-btn:linear-gradient(100deg,color-mix(in srgb,var(--v2-acc) 74%,#26323a),color-mix(in srgb,var(--v2-acc) 72%,#fff) 35%,color-mix(in srgb,var(--v2-acc) 48%,#fff) 57%,var(--v2-acc));--v4-btn-ink:#06222c}
+html.v2[data-pal="arena"]{--v4-btn:linear-gradient(100deg,#1b9cbd,#52bfdd 35%,#7ce2f9 57%,#2cc6ef)}
+html.v2[data-mr] body #app#app .btn:not(.btn-main):not(.red):not(.btn-quiet){
+  background:var(--v4-btn) 0 0/100% 100% no-repeat!important;color:var(--v4-btn-ink)!important;border:0!important;border-radius:7px!important;clip-path:none!important;
+  box-shadow:0 6px 18px -8px rgba(var(--v2-acc-rgb),.6)!important}
+html.v2[data-mr] body #app#app .btn:not(.btn-main):not(.red):not(.btn-quiet):not(:disabled):hover{filter:brightness(1.08);box-shadow:0 8px 24px -6px rgba(var(--v2-acc-rgb),.8)!important}
+html.v2[data-mr] body #app#app .btn:not(.btn-main):not(.red):not(.btn-quiet) svg{fill:currentColor}
+html.v2[data-mr] body #app#app .btn.btn-main{background:var(--v2-act)!important;color:var(--v2-act-ink)!important;border-radius:7px!important}
+/* the same button repeated on every table row: a dark tint of the gradient, so long lists stay readable */
+html.v2[data-mr] body #app#app td .btn.small:not(.btn-main):not(.red):not(.btn-quiet){
+  background:linear-gradient(100deg,rgba(var(--v2-acc-rgb),.13),rgba(var(--v2-acc-rgb),.30) 57%,rgba(var(--v2-acc-rgb),.18))!important;color:color-mix(in srgb,var(--v2-acc) 45%,#fff)!important;box-shadow:inset 0 0 0 1px rgba(var(--v2-acc-rgb),.34)!important}
+html.v2[data-mr] body #app#app td .btn.small:not(.btn-main):not(.red):not(.btn-quiet):not(:disabled):hover{background:var(--v4-btn)!important;color:var(--v4-btn-ink)!important}
+@media(max-width:700px){html.v2[data-mr="schedule"] body #app#app td .btn.small:not(.btn-main):not(.red):not(.btn-quiet){background:none!important;box-shadow:none!important;color:var(--v2-acc)!important}}
+/* top bar Staff button (on phones it is an icon and keeps its plate) */
+@media(min-width:701px){
+  html.v2[data-mr][data-mr][data-mr] body .frame>.top.top a.staff[href="#/staff"]{background:var(--v4-btn)!important;color:var(--v4-btn-ink)!important;border:0!important;border-radius:7px!important;box-shadow:0 6px 18px -8px rgba(var(--v2-acc-rgb),.6)!important}
+  html.v2[data-mr][data-mr][data-mr] body .frame>.top.top a.staff[href="#/staff"]:hover{filter:brightness(1.08);box-shadow:0 8px 24px -6px rgba(var(--v2-acc-rgb),.8)!important}
+}
